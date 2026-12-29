@@ -661,6 +661,10 @@ pub fn run() {
                         if next == stored {
                             continue;
                         }
+                        if crate::accounts::is_persistence_suspended() {
+                            stored = next;
+                            continue;
+                        }
                         match &next {
                             Some(c) => {
                                 if let Err(e) = AuthStorage::set_credentials(c) {
@@ -674,12 +678,17 @@ pub fn run() {
                 });
             }
 
+            // Restore the signing key synchronously before exposing AppState.client
+            // so the very first post-switch/cold-start request never races with it.
+            tauri::async_runtime::block_on(SigningKeyStorage::restore(&client));
+
             {
-                let client = client.clone();
                 let mut key_rx = client.signing_key_receiver();
                 tauri::async_runtime::spawn(async move {
-                    SigningKeyStorage::restore(&client).await;
                     while key_rx.changed().await.is_ok() {
+                        if crate::accounts::is_persistence_suspended() {
+                            continue;
+                        }
                         let key = key_rx.borrow().clone();
                         match key {
                             Some(k) => {

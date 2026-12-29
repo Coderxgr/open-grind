@@ -47,6 +47,7 @@
 		isAppLocked,
 		onPanicActivated,
 		onSecurityUnlocked,
+		securityLoaded,
 		startSecurityWatch,
 		syncRouteSecurity,
 	} from "#lib/security/security.svelte.ts";
@@ -89,6 +90,7 @@
 			}
 		});
 		const releasePanic = onPanicActivated(() => {
+			hasUnlockedOnce = false;
 			document.dispatchEvent(
 				new KeyboardEvent("keydown", {
 					key: "escape".replace(/^e/, "E"),
@@ -198,6 +200,16 @@
 		};
 	});
 
+	let hasUnlockedOnce = $state(false);
+	$effect(() => {
+		if (securityLoaded() && !isAppLocked()) {
+			hasUnlockedOnce = true;
+		}
+	});
+
+	const lockedNow = $derived(isAppLocked());
+	const keepSessionMountedBehindLock = $derived(lockedNow && hasUnlockedOnce);
+
 	const toastOffset = $derived({
 		...(screenChromeCovered()
 			? {
@@ -253,15 +265,26 @@
 			closeButtonAriaLabel={t("shell.toaster.a11y.close")}
 		/>
 	</div>
-	{#if isAppLocked()}
+	{#if lockedNow}
 		<AppLockScreen />
-	{:else}
-		{@render children?.()}
-		<RequestBlockedAlert />
-		<SessionErrorAlert />
-		<AccountStatusAlert />
-		<CopyErrorConfirmAlert />
-		<GoogleHandoffConfirmAlert />
-		<EntitlementBypassAlert />
+	{/if}
+	{#if !lockedNow || keepSessionMountedBehindLock}
+		<div
+			inert={keepSessionMountedBehindLock ? true : undefined}
+			aria-hidden={keepSessionMountedBehindLock ? "true" : undefined}
+			class={{
+				"pointer-events-none invisible fixed inset-0 overflow-hidden":
+					keepSessionMountedBehindLock,
+				contents: !keepSessionMountedBehindLock,
+			}}
+		>
+			{@render children?.()}
+			<RequestBlockedAlert />
+			<SessionErrorAlert />
+			<AccountStatusAlert />
+			<CopyErrorConfirmAlert />
+			<GoogleHandoffConfirmAlert />
+			<EntitlementBypassAlert />
+		</div>
 	{/if}
 </IconContext>

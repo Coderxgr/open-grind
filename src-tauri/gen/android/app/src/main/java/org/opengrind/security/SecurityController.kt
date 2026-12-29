@@ -211,11 +211,14 @@ object SecurityController {
 	@MainThread
 	fun onWindowFocusChanged(activity: Activity, hasFocus: Boolean) {
 		if (!hasFocus) {
-			if (biometricInProgress || appLocked) {
-				// Never hide the App Lock screen or BiometricPrompt under the black privacy cover.
-				return
-			}
-			if (SecurityStore.recentAppsPrivacy(activity) || panicActive) {
+			val shouldCover = AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = SensitiveRouteClassifier.isAuthOrPinRoute(currentRoute),
+				recentAppsPrivacy = SecurityStore.recentAppsPrivacy(activity),
+				panicActive = panicActive,
+				appLocked = appLocked,
+				biometricInProgress = biometricInProgress,
+			)
+			if (shouldCover) {
 				inBackground = true
 				applyEffectivePolicy(activity)
 			}

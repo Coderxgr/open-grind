@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,6 +23,49 @@ pub const MAX_ACCOUNTS: usize = 10;
 
 static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
 static SWITCH_LOCK: AsyncMutex<()> = AsyncMutex::const_new(());
+static PERSISTENCE_SUSPENDED: AtomicUsize = AtomicUsize::new(0);
+
+/// Returns true while an account switch, add, cancel, or removal is actively
+/// mutating keyring slots so background `session_rx`/`key_rx` watchers cannot
+/// race and delete freshly restored credentials or signing keys.
+pub(crate) fn is_persistence_suspended() -> bool {
+	PERSISTENCE_SUSPENDED.load(Ordering::SeqCst) > 0
+}
+
+struct PersistenceGuard;
+
+impl Drop for PersistenceGuard {
+	fn drop(&mut self) {
+		PERSISTENCE_SUSPENDED.fetch_sub(1, Ordering::SeqCst);
+	}
+}
+
+fn suspend_persistence() -> PersistenceGuard {
+	PERSISTENCE_SUSPENDED.fetch_add(1, Ordering::SeqCst);
+	PersistenceGuard
+}
+
+fn expected_remote_id<'a>(
+	reg: &'a AccountsRegistry,
+	local_id: &str,
+) -> Option<&'a str> {
+	reg.accounts
+		.iter()
+		.find(|a| a.local_id == local_id)
+		.map(|a| a.remote_profile_id.as_str())
+}
+
+fn active_credentials_match(expected_remote_profile_id: Option<&str>) -> bool {
+	let Some(expected) = expected_remote_profile_id else {
+		return AuthStorage::get_credentials().ok().flatten().is_some();
+	};
+	AuthStorage::get_credentials()
+		.ok()
+		.flatten()
+		.and_then(|c| c.profile_id)
+		.as_deref()
+		== Some(expected)
+}
 
 fn lock_registry() -> MutexGuard<'static, ()> {
 	REGISTRY_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
@@ -260,6 +304,24 @@ async fn migrate_if_needed(
 ) -> AccountsRegistry {
 	let mut reg = read_registry(app);
 	let Some(creds) = current_active_credentials(state) else {
+		// If the process restarted mid-Add-Account before new credentials arrived,
+		// restore the previous account's isolated keyring slot so the user is not
+		// unexpectedly logged out.
+		if let Some(prev_id) = reg.pending_restore_account_id.take() {
+			if restore_slot_into_active(&prev_id).is_ok() {
+				let now = now_ms();
+				for acc in reg.accounts.iter_mut() {
+					acc.session_state = if acc.local_id == prev_id {
+						acc.last_used_at = now;
+						"active".to_owned()
+					} else {
+						"disconnected".to_owned()
+					};
+				}
+				reg.active_account_id = Some(prev_id);
+				let _ = write_registry(app, &reg);
+			}
+		}
 		return reg;
 	};
 	let Some(remote_id) = creds.profile_id.clone().filter(|s| !s.is_empty())
@@ -370,23 +432,28 @@ pub async fn accounts_prepare_add(
 	media: tauri::State<'_, MediaProxy>,
 ) -> Result<AccountsRegistry, String> {
 	let _guard = SWITCH_LOCK.lock().await;
+	let _persist = suspend_persistence();
 	let mut reg = migrate_if_needed(&app, &state).await;
 	if reg.accounts.len() >= MAX_ACCOUNTS {
 		return Err("account-limit-reached".to_owned());
 	}
 	if let Some(active_id) = reg.active_account_id.clone() {
 		if let Some(creds) = current_active_credentials(&state) {
-			let device = match state.client() {
-				Ok(c) => c.current_device().await,
-				Err(_) => DeviceStorage::load_or_create(),
-			};
-			let signing_key = SigningKeyStorage::load().ok().flatten();
-			snapshot_active_into_slot(
-				&active_id,
-				&creds,
-				&device,
-				signing_key.as_ref(),
-			)?;
+			let matches_owner = expected_remote_id(&reg, &active_id)
+				.is_none_or(|id| creds.profile_id.as_deref() == Some(id));
+			if matches_owner {
+				let device = match state.client() {
+					Ok(c) => c.current_device().await,
+					Err(_) => DeviceStorage::load_or_create(),
+				};
+				let signing_key = SigningKeyStorage::load().ok().flatten();
+				snapshot_active_into_slot(
+					&active_id,
+					&creds,
+					&device,
+					signing_key.as_ref(),
+				)?;
+			}
 		}
 		reg.pending_restore_account_id = Some(active_id.clone());
 		for acc in reg.accounts.iter_mut() {
@@ -398,6 +465,7 @@ pub async fn accounts_prepare_add(
 	}
 	// Disconnect active socket/session without deleting its isolated slot.
 	disconnect_active_client(&app, &state, &media).await;
+	crate::api::session_recovery::clear_last_refresh_failure();
 	let fresh_device = grindr::DeviceInfo::generate();
 	let _ = DeviceStorage::save(&fresh_device);
 	if let Ok(client) = state.client() {
@@ -481,6 +549,7 @@ pub async fn accounts_complete_add(
 	reg.active_account_id = Some(target_local_id);
 	reg.pending_restore_account_id = None;
 	write_registry(&app, &reg)?;
+	crate::api::session_recovery::clear_last_refresh_failure();
 	Ok(reg)
 }
 
@@ -491,10 +560,15 @@ pub async fn accounts_cancel_add(
 	media: tauri::State<'_, MediaProxy>,
 ) -> Result<AccountsRegistry, String> {
 	let _guard = SWITCH_LOCK.lock().await;
+	let _persist = suspend_persistence();
 	let mut reg = read_registry(&app);
 	if let Some(prev_id) = reg.pending_restore_account_id.take() {
+		let expected = expected_remote_id(&reg, &prev_id).map(str::to_owned);
 		disconnect_active_client(&app, &state, &media).await;
 		restore_slot_into_active(&prev_id)?;
+		if !active_credentials_match(expected.as_deref()) {
+			return Err("restore-verification-failed".to_owned());
+		}
 		let now = now_ms();
 		for acc in reg.accounts.iter_mut() {
 			acc.session_state = if acc.local_id == prev_id {
@@ -506,6 +580,7 @@ pub async fn accounts_cancel_add(
 		}
 		reg.active_account_id = Some(prev_id);
 		write_registry(&app, &reg)?;
+		crate::api::session_recovery::clear_last_refresh_failure();
 	}
 	Ok(reg)
 }
@@ -518,6 +593,7 @@ pub async fn accounts_switch(
 	target_local_id: String,
 ) -> Result<AccountsRegistry, String> {
 	let _guard = SWITCH_LOCK.lock().await;
+	let _persist = suspend_persistence();
 	let mut reg = migrate_if_needed(&app, &state).await;
 	if !reg.accounts.iter().any(|a| a.local_id == target_local_id) {
 		return Err("account-not-found".to_owned());
@@ -527,20 +603,25 @@ pub async fn accounts_switch(
 	}
 
 	let prev_id = reg.active_account_id.clone();
-	// 1. Snapshot current active session into its isolated keyring slot.
+	// 1. Snapshot current active session into its isolated keyring slot only if
+	//    its profile_id matches the recorded active account owner.
 	if let Some(old_id) = &prev_id {
 		if let Some(creds) = current_active_credentials(&state) {
-			let device = match state.client() {
-				Ok(c) => c.current_device().await,
-				Err(_) => DeviceStorage::load_or_create(),
-			};
-			let signing_key = SigningKeyStorage::load().ok().flatten();
-			snapshot_active_into_slot(
-				old_id,
-				&creds,
-				&device,
-				signing_key.as_ref(),
-			)?;
+			let matches_owner = expected_remote_id(&reg, old_id)
+				.is_none_or(|id| creds.profile_id.as_deref() == Some(id));
+			if matches_owner {
+				let device = match state.client() {
+					Ok(c) => c.current_device().await,
+					Err(_) => DeviceStorage::load_or_create(),
+				};
+				let signing_key = SigningKeyStorage::load().ok().flatten();
+				snapshot_active_into_slot(
+					old_id,
+					&creds,
+					&device,
+					signing_key.as_ref(),
+				)?;
+			}
 		}
 	}
 
@@ -572,7 +653,12 @@ pub async fn accounts_switch(
 		return Err("auth-required".to_owned());
 	}
 
-	// 3. Disconnect active socket, media, voice, and temporary overlays.
+	let expected_target =
+		expected_remote_id(&reg, &target_local_id).map(str::to_owned);
+
+	// 3. Disconnect active socket, media, voice, and temporary overlays while
+	//    background persistence watchers are suspended so they cannot delete the
+	//    target account's freshly restored credentials or signing key.
 	disconnect_active_client(&app, &state, &media).await;
 
 	// 4. Load target slot into active keyring entries (rollback previous on failure).
@@ -581,6 +667,12 @@ pub async fn accounts_switch(
 			let _ = restore_slot_into_active(old_id);
 		}
 		return Err(err);
+	}
+	if !active_credentials_match(expected_target.as_deref()) {
+		if let Some(old_id) = &prev_id {
+			let _ = restore_slot_into_active(old_id);
+		}
+		return Err("restore-verification-failed".to_owned());
 	}
 
 	let now = now_ms();
@@ -595,6 +687,7 @@ pub async fn accounts_switch(
 	reg.active_account_id = Some(target_local_id);
 	reg.pending_restore_account_id = None;
 	write_registry(&app, &reg)?;
+	crate::api::session_recovery::clear_last_refresh_failure();
 	Ok(reg)
 }
 
@@ -615,6 +708,7 @@ pub async fn accounts_remove(
 	local_id: String,
 ) -> Result<RemoveAccountResult, String> {
 	let _guard = SWITCH_LOCK.lock().await;
+	let _persist = suspend_persistence();
 	let mut reg = read_registry(&app);
 	let removed_was_active =
 		reg.active_account_id.as_deref() == Some(local_id.as_str());
@@ -684,6 +778,7 @@ pub async fn accounts_sign_out_all(
 	media: tauri::State<'_, MediaProxy>,
 ) -> Result<(), AppError> {
 	let _guard = SWITCH_LOCK.lock().await;
+	let _persist = suspend_persistence();
 	let reg = read_registry(&app);
 	disconnect_active_client(&app, &state, &media).await;
 	for acc in &reg.accounts {
@@ -705,5 +800,44 @@ mod tests {
 		assert_eq!(mask_identifier("1234567890"), "••••7890");
 		assert_eq!(mask_identifier("99"), "••••99");
 		assert_eq!(mask_identifier("  "), "Account");
+	}
+
+	#[test]
+	fn persistence_guard_tracks_nested_transitions() {
+		assert!(!is_persistence_suspended());
+		{
+			let _g1 = suspend_persistence();
+			assert!(is_persistence_suspended());
+			{
+				let _g2 = suspend_persistence();
+				assert!(is_persistence_suspended());
+			}
+			assert!(is_persistence_suspended());
+		}
+		assert!(!is_persistence_suspended());
+	}
+
+	#[test]
+	fn expected_remote_id_matches_only_recorded_owner() {
+		let reg = AccountsRegistry {
+			version: ACCOUNTS_SCHEMA_VERSION,
+			active_account_id: Some("acc-a".to_owned()),
+			pending_restore_account_id: None,
+			accounts: vec![AccountRecord {
+				local_id: "acc-a".to_owned(),
+				remote_profile_id: "101".to_owned(),
+				display_name: "Account A".to_owned(),
+				avatar_hash: None,
+				auth_provider: "email".to_owned(),
+				masked_identifier: "a***@example.com".to_owned(),
+				credential_ref: session_slot_key("acc-a"),
+				session_state: "active".to_owned(),
+				created_at: 1,
+				last_used_at: 1,
+				last_refreshed_at: 1,
+			}],
+		};
+		assert_eq!(expected_remote_id(&reg, "acc-a"), Some("101"));
+		assert_eq!(expected_remote_id(&reg, "acc-b"), None);
 	}
 }

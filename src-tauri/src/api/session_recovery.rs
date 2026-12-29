@@ -1,12 +1,90 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::error::{AppError, BanInfo};
 use crate::state::AppState;
+
+const REFRESH_FAILURE_TTL: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone)]
+struct RefreshFailureRecord {
+	profile_id: Option<u64>,
+	kind: grindr::RefreshFailureKind,
+	message: String,
+	at: Instant,
+}
+
+static LAST_REFRESH_FAILURE: Mutex<Option<RefreshFailureRecord>> =
+	Mutex::new(None);
+
+pub(crate) fn record_refresh_failure(
+	profile_id: Option<u64>,
+	kind: grindr::RefreshFailureKind,
+	message: String,
+) {
+	let mut guard = LAST_REFRESH_FAILURE
+		.lock()
+		.unwrap_or_else(PoisonError::into_inner);
+	*guard = Some(RefreshFailureRecord {
+		profile_id,
+		kind,
+		message,
+		at: Instant::now(),
+	});
+}
+
+pub(crate) fn clear_last_refresh_failure() {
+	let mut guard = LAST_REFRESH_FAILURE
+		.lock()
+		.unwrap_or_else(PoisonError::into_inner);
+	*guard = None;
+}
+
+/// Refines `AppError::SessionStale` using the originating account's recent
+/// `AuthEvent::RefreshFailed` classification so transient mobile-data transport,
+/// rate-limit, or Cloudflare errors are never mislabeled as stale credentials.
+pub(crate) fn classify_stale_session(
+	client: &grindr::GrindrClient,
+	error: AppError,
+) -> AppError {
+	if !matches!(error, AppError::SessionStale) {
+		return error;
+	}
+	let current_profile = client
+		.session_receiver()
+		.borrow()
+		.as_ref()
+		.and_then(profile_id_of);
+	let record = {
+		let guard = LAST_REFRESH_FAILURE
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner);
+		guard.clone()
+	};
+	let Some(record) = record else {
+		return error;
+	};
+	if record.at.elapsed() > REFRESH_FAILURE_TTL
+		|| record.profile_id != current_profile
+	{
+		return error;
+	}
+	match record.kind {
+		grindr::RefreshFailureKind::Transport => {
+			AppError::Connect(record.message)
+		}
+		grindr::RefreshFailureKind::RateLimited => AppError::RateLimited,
+		grindr::RefreshFailureKind::Blocked => AppError::RequestBlocked,
+		grindr::RefreshFailureKind::Server => AppError::Http(record.message),
+		grindr::RefreshFailureKind::Session => AppError::SessionStale,
+		_ => AppError::SessionStale,
+	}
+}
 
 const COALESCE: Duration = Duration::from_millis(1500);
 
@@ -590,5 +668,66 @@ mod tests {
 		});
 		deliver(app.handle(), report, sessions.borrow().as_ref());
 		assert!(*refused.lock().unwrap());
+	}
+
+	#[test]
+	fn classify_stale_session_preserves_transport_and_rate_limit_causes() {
+		let client = grindr::GrindrClient::new(
+			grindr::DeviceInfo::generate(),
+			Some(session_awaiting_its_first_token()),
+		)
+		.unwrap();
+
+		record_refresh_failure(
+			Some(42),
+			grindr::RefreshFailureKind::Transport,
+			"dns lookup failed".to_owned(),
+		);
+		assert!(matches!(
+			classify_stale_session(&client, AppError::SessionStale),
+			AppError::Connect(ref msg) if msg == "dns lookup failed"
+		));
+
+		record_refresh_failure(
+			Some(999),
+			grindr::RefreshFailureKind::Transport,
+			"other account error".to_owned(),
+		);
+		assert!(matches!(
+			classify_stale_session(&client, AppError::SessionStale),
+			AppError::SessionStale
+		));
+
+		record_refresh_failure(
+			Some(42),
+			grindr::RefreshFailureKind::RateLimited,
+			"429".to_owned(),
+		);
+		assert!(matches!(
+			classify_stale_session(&client, AppError::SessionStale),
+			AppError::RateLimited
+		));
+
+		record_refresh_failure(
+			Some(42),
+			grindr::RefreshFailureKind::Blocked,
+			"cloudflare".to_owned(),
+		);
+		assert!(matches!(
+			classify_stale_session(&client, AppError::SessionStale),
+			AppError::RequestBlocked
+		));
+
+		record_refresh_failure(
+			Some(42),
+			grindr::RefreshFailureKind::Session,
+			"revoked".to_owned(),
+		);
+		assert!(matches!(
+			classify_stale_session(&client, AppError::SessionStale),
+			AppError::SessionStale
+		));
+
+		clear_last_refresh_failure();
 	}
 }

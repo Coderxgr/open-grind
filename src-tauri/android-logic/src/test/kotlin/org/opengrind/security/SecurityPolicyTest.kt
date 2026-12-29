@@ -112,6 +112,55 @@ class SecurityPolicyTest {
 	}
 
 	@Test
+	fun windowFocusLossOnAuthRouteDoesNotTriggerBackgroundCover() {
+		assertFalse(
+			AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = true,
+				recentAppsPrivacy = true,
+				panicActive = false,
+				appLocked = false,
+				biometricInProgress = false,
+			),
+		)
+		assertTrue(
+			AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = false,
+				recentAppsPrivacy = true,
+				panicActive = false,
+				appLocked = false,
+				biometricInProgress = false,
+			),
+		)
+		assertFalse(
+			AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = false,
+				recentAppsPrivacy = true,
+				panicActive = true,
+				appLocked = false,
+				biometricInProgress = false,
+			),
+		)
+		assertFalse(
+			AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = false,
+				recentAppsPrivacy = true,
+				panicActive = false,
+				appLocked = true,
+				biometricInProgress = false,
+			),
+		)
+		assertFalse(
+			AutoLockEvaluator.shouldTreatWindowFocusLossAsBackground(
+				onAuthOrPinScreen = false,
+				recentAppsPrivacy = true,
+				panicActive = false,
+				appLocked = false,
+				biometricInProgress = true,
+			),
+		)
+	}
+
+	@Test
 	fun allScreensModeProtectsEveryRoute() {
 		val state = SecurityPolicy.evaluate(
 			SecurityInput(

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
 	reportSignInFailure: vi.fn(),
 	goto: vi.fn(),
 	toastError: vi.fn(),
+	appLocked: false,
+	unlockListener: null as ((pending: string | null) => void) | null,
 	handoff: { phase: "idle" },
 	events: [] as string[],
 }));
@@ -35,6 +37,15 @@ vi.mock("#lib/api/sign-in.ts", () => ({
 	reportSignInFailure: mocks.reportSignInFailure,
 }));
 vi.mock("#lib/api/sign-out.ts", () => ({ signOut: mocks.signOut }));
+vi.mock("#lib/security/security.svelte.ts", () => ({
+	isAppLocked: () => mocks.appLocked,
+	onSecurityUnlocked: (listener: (pending: string | null) => void) => {
+		mocks.unlockListener = listener;
+		return () => {
+			if (mocks.unlockListener === listener) mocks.unlockListener = null;
+		};
+	},
+}));
 
 import { listen } from "@tauri-apps/api/event";
 
@@ -103,8 +114,10 @@ function refuseSignIn() {
 
 beforeEach(() => {
 	for (const mock of Object.values(mocks)) {
-		if (typeof mock === "function") mock.mockReset();
+		if (typeof mock === "function" && "mockReset" in mock) mock.mockReset();
 	}
+	mocks.unlockListener = null;
+	mocks.appLocked = false;
 	mocks.events.length = 0;
 	mocks.handoff.phase = "idle";
 	mocks.signedInProfileId.mockResolvedValue(SIGNED_IN_AS);
@@ -135,7 +148,20 @@ describe("switching accounts through a Google handoff", () => {
 			"sign_in_with_google_handoff",
 			"finishSignIn",
 		]);
-		expect(mocks.finishSignIn).toHaveBeenCalledWith(NEW_ACCOUNT);
+		expect(mocks.finishSignIn).toHaveBeenCalledWith(NEW_ACCOUNT, {
+			authProvider: "google",
+		});
+	});
+
+	it("defers Google handoff consumption while App Lock is active", async () => {
+		mocks.appLocked = true;
+		backend({ exchange: () => NEW_ACCOUNT });
+
+		await consumeGoogleHandoff();
+
+		expect(mocks.events).toEqual([]);
+		expect(mocks.finishSignIn).not.toHaveBeenCalled();
+		mocks.appLocked = false;
 	});
 
 	it("keeps the current account and discards the handoff when the switch is declined", async () => {

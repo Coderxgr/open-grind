@@ -237,4 +237,20 @@ object AutoLockEvaluator {
 		if (!lockOnBackground && timeout == AutoLockTimeout.Immediately) return false
 		return elapsed >= timeout.durationMs
 	}
+
+	fun shouldTreatWindowFocusLossAsBackground(
+		onAuthOrPinScreen: Boolean,
+		recentAppsPrivacy: Boolean,
+		panicActive: Boolean,
+		appLocked: Boolean,
+		biometricInProgress: Boolean,
+	): Boolean {
+		if (biometricInProgress || appLocked || panicActive) return false
+		// Transient system overlays (such as Google Password Manager / Android Autofill)
+		// dispatch onWindowFocusChanged(false) without onStop(). Auth/PIN routes already
+		// enforce FLAG_SECURE and setRecentsScreenshotEnabled(false); genuine backgrounding
+		// remains enforced by onPause()/onStop().
+		if (onAuthOrPinScreen) return false
+		return recentAppsPrivacy
+	}
 }

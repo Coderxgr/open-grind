@@ -180,7 +180,7 @@
 
 	async function trySignIn(captchaToken?: string): Promise<Refusal | null> {
 		try {
-			finishSignIn(
+			await finishSignIn(
 				await callMethod("sign_in_with_email", {
 					email,
 					password,
@@ -275,7 +275,7 @@
 		submitting = provider;
 		const { method, label, failures } = oauthProviders[provider];
 		try {
-			finishSignIn(await callMethod(method), {
+			await finishSignIn(await callMethod(method), {
 				authProvider: provider,
 			});
 		} catch (error) {
