@@ -1,78 +1,109 @@
 <script lang="ts">
-	import { page } from "$app/state";
-	import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
-	import { toast } from "svelte-sonner";
-
-	import ToastUnimplemented from "#lib/components/feedback/ToastUnimplemented.svelte";
-	import * as Item from "#lib/components/ui/item/index.ts";
+	import { Badge } from "#lib/components/ui/badge/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { disguiseAvailable } from "#lib/platform/disguise.svelte.ts";
-	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
-	import type { UnimplementedMessageKey } from "#lib/components/feedback/unimplemented.ts";
+	import {
+		AUTO_LOCK_TIMEOUT_KEYS,
+		NOTIFICATION_PRIVACY_TITLE_KEYS,
+		SCREENSHOT_MODE_TITLE_KEYS,
+	} from "#lib/security/labels.ts";
+	import { securityState } from "#lib/security/security.svelte.ts";
+	import AppLockSection from "./app-lock/+page.svelte";
+	import PanicModeSection from "./panic-mode/+page.svelte";
+	import PrivateNotificationsSection from "./private-notifications/+page.svelte";
+	import RecentAppsPrivacySection from "./recent-apps-privacy/+page.svelte";
+	import ScreenshotProtectionSection from "./screenshot-protection/+page.svelte";
 
-	const rows = new RovingFocusState({
-		keys: () => (disguiseAvailable() ? ["discreetIcon", "pin"] : ["pin"]),
-		orientation: "both",
-		openerScope: page.url.pathname,
-	});
+	const snapshot = $derived(securityState());
 </script>
 
-{#snippet rowContent({ title }: { title: string })}
-	<Item.Content class="min-w-0">
-		<Item.Title class="inline-block max-w-full min-w-0 truncate">
-			{title}
-		</Item.Title>
-	</Item.Content>
-	<Item.Actions class="min-w-0">
-		<CaretRightIcon class="size-4 shrink-0" />
-	</Item.Actions>
-{/snippet}
-{#snippet item({
-	key,
-	title,
-	unimplemented,
-}: {
-	key: string;
-	title: string;
-	unimplemented: { message: UnimplementedMessageKey; issue: number };
-})}
-	<Item.Root variant="outline">
-		{#snippet child({ props })}
-			<a
-				href="#/"
-				{...props}
-				onclick={(event) => {
-					event.preventDefault();
-					toast(ToastUnimplemented, {
-						componentProps: unimplemented,
-					});
-				}}
-				{@attach rows.item(key)}
+<div class="flex flex-col gap-5">
+	<section class="flex flex-col gap-2">
+		<div class="flex items-center justify-between gap-2 px-1">
+			<h2
+				class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
 			>
-				{@render rowContent({ title })}
-			</a>
-		{/snippet}
-	</Item.Root>
-{/snippet}
-<div class="contents" {@attach rows.container}>
-	{#if disguiseAvailable()}
-		<Item.Root variant="outline">
-			{#snippet child({ props })}
-				<a
-					href="/settings/app/discreet-icon"
-					{...props}
-					{@attach rows.item("discreetIcon")}
-				>
-					{@render rowContent({
-						title: t("settings.app.discreetAppIcon.title"),
-					})}
-				</a>
-			{/snippet}
-		</Item.Root>
-	{/if}
-	{@render item({
-		key: "pin",
-		title: t("settings.app.pin.title"),
-		unimplemented: { message: "settings.app.pin.unimplemented", issue: 50 },
-	})}
+				{t("settings.app.sections.screenshotProtection")}
+			</h2>
+			<Badge variant="secondary" class="max-w-44 truncate font-normal">
+				{t(SCREENSHOT_MODE_TITLE_KEYS[snapshot.screenshotMode])}
+			</Badge>
+		</div>
+		<div class="rounded-2xl border border-border bg-card p-3">
+			<ScreenshotProtectionSection />
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-2">
+		<div class="flex items-center justify-between gap-2 px-1">
+			<h2
+				class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+			>
+				{t("settings.app.sections.recentAppsPrivacy")}
+			</h2>
+			<Badge variant="secondary" class="font-normal">
+				{snapshot.recentAppsPrivacy
+					? t("settings.security.status.enabled")
+					: t("settings.security.status.disabled")}
+			</Badge>
+		</div>
+		<div class="rounded-2xl border border-border bg-card p-3">
+			<RecentAppsPrivacySection />
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-2">
+		<div class="flex items-center justify-between gap-2 px-1">
+			<h2
+				class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+			>
+				{t("settings.app.sections.panicMode")}
+			</h2>
+			<Badge variant="secondary" class="font-normal">
+				{snapshot.panicModeEnabled
+					? t("settings.security.status.enabled")
+					: t("settings.security.status.disabled")}
+			</Badge>
+		</div>
+		<div class="rounded-2xl border border-border bg-card p-3">
+			<PanicModeSection />
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-2">
+		<div class="flex items-center justify-between gap-2 px-1">
+			<h2
+				class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+			>
+				{t("settings.app.sections.privateNotifications")}
+			</h2>
+			<Badge variant="secondary" class="max-w-44 truncate font-normal">
+				{t(
+					NOTIFICATION_PRIVACY_TITLE_KEYS[
+						snapshot.notificationPrivacyMode
+					],
+				)}
+			</Badge>
+		</div>
+		<div class="rounded-2xl border border-border bg-card p-3">
+			<PrivateNotificationsSection />
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-2">
+		<div class="flex items-center justify-between gap-2 px-1">
+			<h2
+				class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+			>
+				{t("settings.app.sections.appLock")}
+			</h2>
+			<Badge variant="secondary" class="max-w-44 truncate font-normal">
+				{snapshot.appLockEnabled
+					? t(AUTO_LOCK_TIMEOUT_KEYS[snapshot.autoLockTimeout])
+					: t("settings.security.status.disabled")}
+			</Badge>
+		</div>
+		<div class="rounded-2xl border border-border bg-card p-3">
+			<AppLockSection />
+		</div>
+	</section>
 </div>

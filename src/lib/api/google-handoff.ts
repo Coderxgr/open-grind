@@ -13,6 +13,10 @@ import { signInResultSchema } from "#lib/api/methods.ts";
 import { finishSignIn, reportSignInFailure } from "#lib/api/sign-in.ts";
 import { signOut } from "#lib/api/sign-out.ts";
 import { t } from "#lib/i18n/index.ts";
+import {
+	isAppLocked,
+	onSecurityUnlocked,
+} from "#lib/security/security.svelte.ts";
 import { delay } from "#lib/util/delay.ts";
 
 const HANDOFF_EVENT = "google-oauth:handoff";
@@ -66,6 +70,7 @@ async function mayHaveSession(): Promise<boolean> {
 }
 
 async function consume(): Promise<void> {
+	if (isAppLocked()) return;
 	if (!(await pending())) return;
 
 	if (await mayHaveSession()) {
@@ -90,7 +95,7 @@ async function consume(): Promise<void> {
 			reportExpired();
 			return;
 		}
-		finishSignIn(result);
+		await finishSignIn(result, { authProvider: "google" });
 		if (result.restriction) await goto("/auth/sign-in");
 	} catch (error) {
 		reportSignInFailure({
@@ -119,6 +124,12 @@ export async function startGoogleHandoffWatch(): Promise<() => void> {
 	const unlisten = await listen(HANDOFF_EVENT, () => {
 		void consumeGoogleHandoff();
 	});
+	const stopUnlock = onSecurityUnlocked(() => {
+		void consumeGoogleHandoff();
+	});
 	void consumeGoogleHandoff();
-	return unlisten;
+	return () => {
+		stopUnlock();
+		unlisten();
+	};
 }

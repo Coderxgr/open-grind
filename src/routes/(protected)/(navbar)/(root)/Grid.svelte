@@ -5,6 +5,9 @@
 <script lang="ts">
 	import { page } from "$app/state";
 
+	import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
+	import { favoriteFoldersStore } from "#lib/browse/phase03/favorite-folders.svelte.ts";
+	import { resolveEffectiveColumns } from "#lib/browse/phase03/grid-layout.ts";
 	import ApiErrorDisplay from "#lib/components/feedback/ApiErrorDisplay.svelte";
 	import PagingSentinel from "#lib/components/shared/PagingSentinel.svelte";
 	import { gridState } from "#lib/grid/grid-state.svelte.ts";
@@ -20,6 +23,7 @@
 		readGridMetrics,
 		virtualGrid,
 	} from "#lib/util/virtual-grid.svelte.ts";
+	import type { RenderedGridProfile } from "#lib/grid/grid.ts";
 	import EmptyGrid from "./EmptyGrid.svelte";
 	import { revealedGridScrollTop } from "./grid-reveal";
 	import GridCellSkeleton from "./GridCellSkeleton.svelte";
@@ -27,31 +31,57 @@
 
 	const PAGE_SKELETONS = 20;
 
-	let { geohash }: { geohash: string } = $props();
+	let {
+		geohash,
+		onQuickAction,
+	}: {
+		geohash: string;
+		onQuickAction?: (profile: RenderedGridProfile) => void;
+	} = $props();
 
 	const revealedProfileId = gridState.revealProfileId;
 
 	let gridElement: HTMLElement | null = $state(null);
 	let wrapper: HTMLElement | null = null;
+	let containerWidthPx = $state(0);
 
-	const empty = $derived(gridState.profiles.length === 0);
-	const placeholding = $derived(empty && gridState.loading);
-	const profileIds = $derived(gridState.profiles.map(({ id }) => id));
+	const prefs = $derived(preferencesSnapshot());
+	const density = $derived(prefs.cardDensity);
+	const effectiveLayout = $derived(
+		resolveEffectiveColumns({
+			setting: prefs.profileGridColumns,
+			containerWidthPx,
+			density,
+		}),
+	);
+
+	const displayProfiles = $derived(
+		gridState.filters?.current?.isFavorite === true
+			? gridState.profiles.filter((p) =>
+					favoriteFoldersStore.matchesFilter(p.id),
+				)
+			: gridState.profiles,
+	);
+
+	const empty = $derived(displayProfiles.length === 0);
+	const placeholding = $derived(
+		gridState.profiles.length === 0 && gridState.loading,
+	);
+	const profileIds = $derived(displayProfiles.map(({ id }) => id));
 	const pendingSkeletons = $derived(
 		gridState.paging.running ? PAGE_SKELETONS : 0,
 	);
 	const view = virtualGrid({
 		grid: () => gridElement,
-		count: () => gridState.profiles.length + pendingSkeletons,
+		count: () => displayProfiles.length + pendingSkeletons,
 	});
 	const visibleProfiles = $derived(
-		gridState.profiles.slice(view.startIndex, view.endIndex),
+		displayProfiles.slice(view.startIndex, view.endIndex),
 	);
 	const visibleSkeletons = $derived(
 		Math.max(
 			0,
-			view.endIndex -
-				Math.max(view.startIndex, gridState.profiles.length),
+			view.endIndex - Math.max(view.startIndex, displayProfiles.length),
 		),
 	);
 	let columns = $state(lastColumns);
@@ -91,7 +121,7 @@
 			return -1;
 		return columns === null
 			? undefined
-			: Math.ceil(gridState.profiles.length / columns);
+			: Math.ceil(displayProfiles.length / columns);
 	});
 
 	function sitsInsideBand(key: RovingKey): boolean {
@@ -156,6 +186,10 @@
 		const grid = gridElement;
 		if (grid === null) return;
 		const measure = () => {
+			const width = grid.clientWidth;
+			if (width > 0 && width !== containerWidthPx) {
+				containerWidthPx = width;
+			}
 			const measured = Math.max(1, gridColumns(grid));
 			lastColumns = measured;
 			columns = measured;
@@ -178,6 +212,17 @@
 	{@attach roving.container}
 	class="relative flex flex-1 flex-col"
 >
+	{#if effectiveLayout.fallbackApplied && !empty}
+		<p
+			role="status"
+			data-slot="grid-column-fallback"
+			class="mb-2 text-xs text-muted-foreground"
+		>
+			{t("browse.viewMode.columnFallback", {
+				count: effectiveLayout.effectiveColumns,
+			})}
+		</p>
+	{/if}
 	{#if empty && !gridState.loading && gridState.error}
 		<div class="flex flex-1 p-4">
 			<ApiErrorDisplay
@@ -192,6 +237,8 @@
 		<div
 			bind:this={gridElement}
 			data-slot="grid-cells"
+			data-columns={effectiveLayout.effectiveColumns}
+			data-density={density}
 			role={placeholding ? undefined : "grid"}
 			aria-label={placeholding
 				? undefined
@@ -239,6 +286,9 @@
 										medias={item.profilePhotosHashes?.map(
 											(mediaHash) => ({ mediaHash }),
 										) ?? []}
+										onQuickAction={onQuickAction
+											? () => onQuickAction(item)
+											: undefined}
 									/>
 								{:else}
 									<GridCellSkeleton

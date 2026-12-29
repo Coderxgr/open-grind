@@ -38,10 +38,11 @@ use sessioned::{answers_whole, serve_sessioned, Sessions};
 use stream::serve_streamed;
 use target::{decode_target, Target};
 
-use buffered::read_media;
-pub use buffered::read_photo;
+pub use buffered::{read_media, read_photo};
 #[cfg(target_os = "linux")]
 pub use element::{serve_element_opens, WEBKIT_EXTENSIONS};
+pub use failures::FailureKind;
+pub(crate) use upstream::FetchError;
 
 pub const SCHEME: &str = "ogmedia";
 
@@ -149,6 +150,35 @@ impl MediaProxy {
 		let Target { url, .. } = decode_target(target_path_of(src)?)?;
 		self.failures.lock().await.get(cache_key(&url))
 	}
+}
+
+pub(crate) async fn cached_media_bytes<R: Runtime>(
+	app: &AppHandle<R>,
+	url: &str,
+) -> Option<grindr::Bytes> {
+	let key = cache_key(url);
+	app.state::<MediaProxy>()
+		.cached(key)
+		.await
+		.map(|hit| hit.body)
+}
+
+pub(crate) async fn open_download_stream<R: Runtime>(
+	app: &AppHandle<R>,
+	url: &str,
+	fetcher: MediaFetcher,
+) -> Result<(tokio::sync::OwnedSemaphorePermit, grindr::MediaStream), FetchError>
+{
+	let (permit, client) = upstream::admit(app).await?;
+	let stream = client
+		.stream_media(grindr::StreamRequest {
+			url,
+			range: None,
+			fetcher,
+		})
+		.await
+		.map_err(FetchError::Upstream)?;
+	Ok((permit, stream))
 }
 
 #[tauri::command]

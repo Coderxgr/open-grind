@@ -1,6 +1,9 @@
 <script lang="ts">
+	import ArchiveIcon from "phosphor-svelte/lib/ArchiveIcon";
 	import BellIcon from "phosphor-svelte/lib/BellIcon";
 	import BellSimpleSlashIcon from "phosphor-svelte/lib/BellSimpleSlashIcon";
+	import ChecksIcon from "phosphor-svelte/lib/ChecksIcon";
+	import CheckSquareOffsetIcon from "phosphor-svelte/lib/CheckSquareOffsetIcon";
 	import DotsThreeVerticalIcon from "phosphor-svelte/lib/DotsThreeVerticalIcon";
 	import PushPinIcon from "phosphor-svelte/lib/PushPinIcon";
 	import PushPinSlashIcon from "phosphor-svelte/lib/PushPinSlashIcon";
@@ -20,16 +23,26 @@
 		count,
 		allPinned,
 		allMuted,
+		allSelected = false,
+		inArchiveView = false,
 		onPin,
 		onMute,
+		onArchive,
+		onMarkRead,
+		onSelectAll,
 		onDelete,
 		onClose,
 	}: {
 		count: number;
 		allPinned: boolean;
 		allMuted: boolean;
+		allSelected?: boolean;
+		inArchiveView?: boolean;
 		onPin: () => void;
 		onMute: () => void;
+		onArchive?: () => void;
+		onMarkRead?: () => void;
+		onSelectAll?: () => void;
 		onDelete: () => void;
 		onClose: () => void;
 	} = $props();
@@ -40,6 +53,46 @@
 	const collapsed = below("selection-bar-collapse");
 
 	const actions = $derived([
+		...(onSelectAll
+			? [
+					{
+						key: "selectAll" as const,
+						label: allSelected
+							? t("chat.conversations.selectionBar.actions.deselectAll")
+							: t("chat.conversations.selectionBar.actions.selectAll"),
+						icon: CheckSquareOffsetIcon,
+						weight: undefined,
+						destructive: false,
+						onSelect: onSelectAll,
+					},
+				]
+			: []),
+		...(onArchive
+			? [
+					{
+						key: "archive" as const,
+						label: inArchiveView
+							? t("chat.conversations.selectionBar.actions.unarchive")
+							: t("chat.conversations.selectionBar.actions.archive"),
+						icon: ArchiveIcon,
+						weight: undefined,
+						destructive: false,
+						onSelect: onArchive,
+					},
+				]
+			: []),
+		...(onMarkRead
+			? [
+					{
+						key: "markRead" as const,
+						label: t("chat.conversations.selectionBar.actions.markRead"),
+						icon: ChecksIcon,
+						weight: undefined,
+						destructive: false,
+						onSelect: onMarkRead,
+					},
+				]
+			: []),
 		{
 			key: "pin" as const,
 			label: allPinned

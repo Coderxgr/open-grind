@@ -2,11 +2,15 @@ import { untrack } from "svelte";
 import type z from "zod";
 
 import { registerAccountCache } from "#lib/api/account-caches.ts";
+import { ApiError } from "#lib/api/api-error.ts";
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import {
 	genderFilterFlag,
 	refreshFeatureFlags,
 } from "#lib/api/feature-flags-state.svelte.ts";
+import { asAppError, callMethod } from "#lib/api/methods.ts";
+import { clearSessionError } from "#lib/api/session-error-state.svelte.ts";
+import { signOutIfSessionLost } from "#lib/api/session-lost.ts";
 import { onProfileViewabilityChange } from "#lib/api/users/profile-viewability.ts";
 import { onProfileEdit } from "#lib/api/users/profiles.ts";
 import {
@@ -71,6 +75,7 @@ class GridState {
 	#generation = new Generation();
 	#startOverListeners = new Set<() => void>();
 	#indexById = $derived(indexProfilesById(this.profiles));
+	#recoveryRefresh: Promise<void> | null = null;
 
 	indexInProfiles(profileId: number): number {
 		return this.#indexById.get(profileId) ?? -1;
@@ -139,7 +144,59 @@ class GridState {
 
 	retry(): void {
 		if (!this.#geohash) return;
-		this.#startOver(this.#geohash);
+		const geohash = this.#geohash;
+		const needsSessionRefresh =
+			this.error instanceof ApiError &&
+			this.error.kind === "SessionStale";
+		if (needsSessionRefresh) {
+			void this.#recoverSessionAndReload(geohash);
+			return;
+		}
+		this.#startOver(geohash);
+	}
+
+	async #recoverSessionAndReload(geohash: string): Promise<void> {
+		this.#reset();
+		this.scrollY = 0;
+		untrack(() => {
+			for (const listener of this.#startOverListeners) listener();
+		});
+		const generation = this.#generation.next();
+		try {
+			this.#recoveryRefresh ??= callMethod("refresh_session")
+				.then(() => undefined)
+				.finally(() => {
+					this.#recoveryRefresh = null;
+				});
+			await this.#recoveryRefresh;
+			if (this.#generation.isStale(generation)) return;
+			clearSessionError();
+		} catch (err) {
+			if (this.#generation.isStale(generation)) return;
+			console.error(err);
+			this.loading = false;
+			if (err instanceof ApiError) {
+				this.error = err;
+				return;
+			}
+			const appError = asAppError(err);
+			if (appError?.kind === "NotSignedIn") {
+				void signOutIfSessionLost().catch((e) => console.error(e));
+			}
+			this.error = new ApiError({
+				message:
+					appError?.prettyMessage ??
+					(err instanceof Error
+						? err.message
+						: "Couldn’t refresh your session"),
+				request: { method: "POST", path: "/v8/sessions" },
+				response: null,
+				kind: appError?.kind ?? null,
+				cause: err,
+			});
+			return;
+		}
+		void this.#fetchProfiles(geohash);
 	}
 
 	#startOver(geohash: string): void {

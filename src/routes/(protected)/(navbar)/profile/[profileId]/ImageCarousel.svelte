@@ -9,10 +9,17 @@
 	import PageIndicator from "#lib/components/shared/PageIndicator.svelte";
 	import { buttonVariants } from "#lib/components/ui/button/index.ts";
 	import Link from "#lib/components/ui/link/Link.svelte";
+	import { enqueueUnifiedMediaDownload } from "#lib/downloads/media-download-contract.ts";
 	import { DISTANT_PROFILES_GUIDE } from "#lib/grid/distant-profiles-guide.ts";
 	import { formatDate, formatInteger } from "#lib/i18n/format.ts";
 	import { followLocale, t } from "#lib/i18n/index.ts";
-	import { profileMediaUrl } from "#lib/util/media.ts";
+	import { mediaHashPublicSchema } from "#lib/model/media.ts";
+	import {
+		extractSourceHttpsUrl,
+		profileFullHttpsUrl,
+		profileMediaUrl,
+	} from "#lib/util/media.ts";
+	import { applyPhotoSwipeDownload } from "#lib/util/photoswipe/download.ts";
 	import { applyThumbnailHandoff } from "#lib/util/photoswipe/gallery-lightbox.ts";
 	import {
 		applyPhotoSwipeBackGesture,
@@ -105,6 +112,62 @@
 				applyPhotoSwipeThumbDimensions(lightbox);
 				applyPhotoSwipeViewportSync(lightbox);
 				applyPhotoSwipeBackGesture(lightbox);
+				applyPhotoSwipeDownload(lightbox, {
+					canDownload: (pswp) => {
+						const item =
+							pswp.currSlide?.data ??
+							pswp.getItemData(pswp.currIndex);
+						const src =
+							item?.src ?? item?.element?.getAttribute("href");
+						if (extractSourceHttpsUrl(src) !== null) return true;
+						const hash = item?.element?.dataset.mediaHash;
+						return mediaHashPublicSchema.safeParse(hash).success;
+					},
+					onDownload: async (pswp) => {
+						const item =
+							pswp.currSlide?.data ??
+							pswp.getItemData(pswp.currIndex);
+						const src =
+							item?.src ?? item?.element?.getAttribute("href");
+						const hash = mediaHashPublicSchema.safeParse(
+							item?.element?.dataset.mediaHash,
+						);
+						const source =
+							extractSourceHttpsUrl(src) ??
+							(hash.success
+								? {
+										url: profileFullHttpsUrl(hash.data),
+										isVideo: false,
+									}
+								: null);
+						if (!source) {
+							return {
+								message: t("media.lightbox.downloadUnavailable"),
+							};
+						}
+						const res = await enqueueUnifiedMediaDownload({
+							origin: "profile",
+							rawUrl: source.url,
+							isVideoHint: source.isVideo,
+							index: pswp.currIndex,
+						});
+						if (res.status === "queued") {
+							return {
+								message: t("media.lightbox.downloadQueued"),
+							};
+						}
+						if (res.status === "duplicate") {
+							return {
+								message: t(
+									"media.lightbox.downloadAlreadyQueued",
+								),
+							};
+						}
+						return {
+							message: t("media.lightbox.downloadUnavailable"),
+						};
+					},
+				});
 				refreshReply = applyProfilePhotoReply(lightbox, {
 					imageHash: (pswp) =>
 						onreply
@@ -267,7 +330,7 @@
 		display: none;
 	}
 	:global {
-		.pswp--profile-carousel .pswp__button:not(.pswp__button--close) {
+		.pswp--profile-carousel .pswp__button:not(.pswp__button--close):not(.pswp__button--download) {
 			display: none;
 		}
 		.pswp--profile-reply .pswp__reply-composer {

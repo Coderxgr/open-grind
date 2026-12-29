@@ -4,6 +4,7 @@ import { goto } from "$app/navigation";
 import { registerPushToken } from "#lib/api/settings/account.ts";
 import { onSignOut } from "#lib/api/sign-out.ts";
 import { isDesktopPlatform } from "#lib/platform/os.ts";
+import { queueRouteWhileLocked } from "#lib/security/security.svelte.ts";
 import { loadNotificationCategories } from "./categories.svelte";
 import { watchChatWithdrawals } from "./chat-withdrawals";
 import { routeForDeeplink } from "./deeplink";
@@ -80,6 +81,7 @@ function openPendingDeeplink(): Promise<void> {
 		const deeplink = await takePushDeeplink().catch(() => null);
 		const route = deeplink === null ? null : routeForDeeplink(deeplink);
 		if (!route) return;
+		if (queueRouteWhileLocked(route)) return;
 		await goto(route).catch((error: unknown) => {
 			console.error("Failed to open the push notification", error);
 		});

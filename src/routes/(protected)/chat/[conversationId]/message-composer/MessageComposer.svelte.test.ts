@@ -22,7 +22,9 @@ const { conversations, composerSheets, conversationState } = vi.hoisted(() => ({
 	composerSheets: { current: null as ComposerSheetsState | null },
 	conversationState: { conversationId: "a:1" },
 }));
-const sonner = vi.hoisted(() => ({ toast: { error: vi.fn() } }));
+const sonner = vi.hoisted(() => ({
+	toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }),
+}));
 
 vi.mock("$app/navigation", () => ({
 	beforeNavigate: vi.fn(),
@@ -526,4 +528,131 @@ describe("MessageComposer send button on ios", () => {
 			expect(press.defaultPrevented).toBe(held);
 		});
 	}
+});
+
+describe("MessageComposer saved phrase toast gating", () => {
+	beforeEach(async () => {
+		drafts = new Drafts();
+		conversations.drafts = drafts;
+		sonner.toast.mockClear();
+		sonner.toast.dismiss.mockClear();
+		const { quickRepliesStore } = await import(
+			"#lib/chat/phase02/quick-replies.svelte.ts"
+		);
+		quickRepliesStore.replies = [
+			{
+				id: "p1",
+				title: "Hey",
+				content: "Hey",
+				categoryId: "uncategorized",
+				order: 0,
+				visible: true,
+				createdAt: 1,
+				updatedAt: 1,
+			},
+			{
+				id: "p2",
+				title: "From",
+				content: "From",
+				categoryId: "uncategorized",
+				order: 1,
+				visible: true,
+				createdAt: 1,
+				updatedAt: 1,
+			},
+			{
+				id: "p3",
+				title: "Place?",
+				content: "Place?",
+				categoryId: "uncategorized",
+				order: 2,
+				visible: true,
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		];
+	});
+
+	afterEach(async () => {
+		const { quickRepliesStore } = await import(
+			"#lib/chat/phase02/quick-replies.svelte.ts"
+		);
+		quickRepliesStore.replies = [];
+		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	it("does not show the inserted popup when tapping multiple saved phrases on an empty composer", async () => {
+		const { textarea, getByRole } = renderComposer();
+
+		await fireEvent.click(getByRole("button", { name: "Hey" }));
+		await fireEvent.click(getByRole("button", { name: "From" }));
+		await fireEvent.click(getByRole("button", { name: "Place?" }));
+
+		expect(textarea.value).toBe("Hey From Place?");
+		expect(sonner.toast).not.toHaveBeenCalled();
+	});
+
+	it("shows a single replaceable undo popup when inserting a phrase into manually typed text", async () => {
+		const { textarea, getByRole } = renderComposer();
+		await type(textarea, "i am going there");
+		textarea.setSelectionRange(5, 5);
+
+		await fireEvent.click(getByRole("button", { name: "Hey" }));
+		expect(textarea.value).toBe("i am Hey going there");
+		expect(sonner.toast).toHaveBeenCalledTimes(1);
+		expect(sonner.toast).toHaveBeenCalledWith(
+			"Quick reply inserted",
+			expect.objectContaining({
+				id: "quick-reply-inserted",
+				action: expect.objectContaining({ label: "Undo" }),
+			}),
+		);
+
+		const toastOptions = sonner.toast.mock.calls[0]![1] as {
+			action: { onClick: () => void };
+		};
+		toastOptions.action.onClick();
+		flushSync();
+		expect(textarea.value).toBe("i am going there");
+	});
+
+	it("replaces rather than stacks the popup if multiple phrases are tapped while typing a message", async () => {
+		const { textarea, getByRole } = renderComposer();
+		await type(textarea, "i am going there");
+		textarea.setSelectionRange(5, 5);
+
+		await fireEvent.click(getByRole("button", { name: "Hey" }));
+		await fireEvent.click(getByRole("button", { name: "From" }));
+
+		expect(sonner.toast).toHaveBeenCalledTimes(2);
+		expect(sonner.toast.mock.calls[0]![1].id).toBe(
+			"quick-reply-inserted",
+		);
+		expect(sonner.toast.mock.calls[1]![1].id).toBe(
+			"quick-reply-inserted",
+		);
+	});
+
+	it("keeps focus without calling focus() redundantly or sending when tapping phrase chips", async () => {
+		const onSend = vi.fn();
+		const { textarea, getByRole } = renderComposer({ onSend });
+		textarea.focus();
+		const focusSpy = vi.spyOn(textarea, "focus");
+		const chip = getByRole("button", { name: "Hey" });
+		const mouseDown = new MouseEvent("mousedown", {
+			bubbles: true,
+			cancelable: true,
+		});
+		chip.dispatchEvent(mouseDown);
+		expect(mouseDown.defaultPrevented).toBe(true);
+
+		await fireEvent.click(chip);
+		await tick();
+
+		expect(document.activeElement).toBe(textarea);
+		expect(focusSpy).not.toHaveBeenCalled();
+		expect(onSend).not.toHaveBeenCalled();
+		expect(textarea.value).toBe("Hey");
+	});
 });

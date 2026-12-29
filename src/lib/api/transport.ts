@@ -17,6 +17,7 @@ import { demoRoute } from "#lib/demo/index.ts";
 import { neverSettles, sceneRestFault } from "#lib/demo/screenshot-scene.ts";
 import { deprecatedClientVersionErrorSchema } from "#lib/model/authentication.ts";
 import { schemaName } from "#lib/model/schema-names.ts";
+import { networkStatusStore } from "#lib/phase05/network-status.svelte.ts";
 import { fromBase64, toBase64 } from "#lib/util/base64.ts";
 import type { MediaFileDescriptor } from "#lib/platform/media-file.ts";
 
@@ -44,6 +45,10 @@ function buildRestResponse({
 	ErrorClass?: ApiErrorClass;
 }) {
 	let decoded: string | undefined;
+	networkStatusStore.recordOutcome({
+		operation: `${requestInfo.method} ${requestInfo.path}`,
+		status,
+	});
 	const text = () => (decoded ??= new TextDecoder().decode(responseBody));
 	return {
 		status,

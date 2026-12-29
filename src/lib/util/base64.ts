@@ -23,3 +23,10 @@ export function toBase64Url(bytes: Uint8Array): string {
 		.replaceAll("/", "_")
 		.replaceAll("=", "");
 }
+
+export function fromBase64Url(input: string): Uint8Array {
+	const padded = input.replaceAll("-", "+").replaceAll("_", "/");
+	const rem = padded.length % 4;
+	const b64 = rem === 0 ? padded : padded + "=".repeat(4 - rem);
+	return fromBase64(b64);
+}

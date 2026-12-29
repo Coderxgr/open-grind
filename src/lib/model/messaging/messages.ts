@@ -127,7 +127,15 @@ export type VideoMessage = z.infer<typeof videoMessageSchema>;
 
 export const nonExpiringVideoMessageSchema = messageBaseSchema.safeExtend({
 	type: z.literal("NonExpiringVideo"),
-	body: unmodeledSchema,
+	body: z
+		.looseObject({
+			mediaId: z.int().nonnegative().nullish(),
+			url: mediaUrlSchema.nullish(),
+			contentType: z.string().nullish(),
+			length: z.int().nonnegative().nullish(),
+			looping: z.boolean().nullish(),
+		})
+		.catch({}),
 });
 
 export type NonExpiringVideoMessage = z.infer<

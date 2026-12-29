@@ -133,9 +133,35 @@ describe("profile photo reply messages", () => {
 		expect(open).toHaveBeenCalledOnce();
 		const configure = open.mock.calls[0]![0].configure!;
 		const lightbox = new PhotoSwipeLightbox({});
-		const on = vi.spyOn(lightbox, "on");
+		const registered: string[] = [];
+		const onSpy = vi.spyOn(lightbox, "on");
 		configure(lightbox);
-		expect(on).not.toHaveBeenCalledWith("uiRegister", expect.anything());
+		Object.assign(lightbox, {
+			pswp: {
+				dispatch: () => {},
+				ui: {
+					registerElement: (el: { name: string }) =>
+						registered.push(el.name),
+				},
+			},
+		});
+		for (const [name, fn] of onSpy.mock.calls) {
+			if (name === "uiRegister") {
+				(
+					fn as (event: {
+						type: "uiRegister";
+						defaultPrevented: boolean;
+						preventDefault: () => void;
+					}) => void
+				).call(lightbox, {
+					type: "uiRegister",
+					defaultPrevented: false,
+					preventDefault: () => {},
+				});
+			}
+		}
+		expect(registered).not.toContain("reply-composer");
+		expect(registered).toContain("download");
 		expect(lightbox.options.imageClickAction).not.toBe("zoom");
 	});
 

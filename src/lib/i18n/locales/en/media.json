@@ -4,8 +4,18 @@
 			"label": "Media Viewer"
 		},
 		"zoom": "Zoom",
+		"download": "Download",
 		"previous": "Previous",
 		"next": "Next",
+		"downloadQueued": "Queued in Download Manager",
+		"downloadAlreadyQueued": "Already queued or downloaded",
+		"downloadUnavailable": "This item can’t be downloaded",
+		"downloadSaveMore_one": "Save {{count}} more",
+		"downloadSaveMore_other": "Save {{count}} more",
+		"downloadBatchQueued_one": "{{count}} item queued in Download Manager",
+		"downloadBatchQueued_other": "{{count}} items queued in Download Manager",
+		"downloadBatchPartial": "{{queued}} queued · {{failed}} unavailable",
+		"downloadBatchFull": "{{queued}} queued · {{skipped}} skipped · {{failed}} unavailable",
 		"errors": {
 			"loadFailed": "Couldn’t load media",
 			"playFailed": "This system can’t play this video.",
@@ -141,6 +151,7 @@
 				"hint": "Only you see the album name"
 			},
 			"menu": {
+				"downloadAll": "Download all",
 				"delete": "Delete album",
 				"deleted": "Your album has been deleted",
 				"confirm": {
@@ -148,7 +159,8 @@
 					"description": "This album and everything in it will be deleted, and anyone you shared it with will lose access. This can’t be undone."
 				},
 				"errors": {
-					"deleteFailed": "Couldn’t delete album"
+					"deleteFailed": "Couldn’t delete album",
+					"downloadFailed": "Couldn’t queue album downloads"
 				},
 				"a11y": {
 					"trigger": "Album menu"

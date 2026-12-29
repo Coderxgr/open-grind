@@ -1,17 +1,21 @@
 <script lang="ts">
 	import { afterNavigate } from "$app/navigation";
 	import { page } from "$app/state";
-	import { onDestroy, tick } from "svelte";
+	import { onDestroy, tick, untrack } from "svelte";
 
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
+	import { InboxPhase02Controller } from "#lib/chat/phase02/inbox-controller.svelte.ts";
+	import { lockedChatsStore } from "#lib/chat/phase02/locked-chats.svelte.ts";
 	import ApiErrorDisplay from "#lib/components/feedback/ApiErrorDisplay.svelte";
 	import DataRefreshControl from "#lib/components/feedback/DataRefreshControl.svelte";
 	import { escapeMeansBack } from "#lib/components/navigation/escape-back.ts";
 	import ScrollToTopButton from "#lib/components/shared/ScrollToTopButton.svelte";
+	import { Button } from "#lib/components/ui/button/index.ts";
 	import Skeleton from "#lib/components/ui/skeleton/skeleton.svelte";
 	import { t } from "#lib/i18n/index.ts";
 	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import { focusIsLost } from "#lib/platform/reveal-keyboard-focus.ts";
+	import { onPanicActivated } from "#lib/security/security.svelte.ts";
 	import { below } from "#lib/util/breakpoints.svelte.ts";
 	import { leaveDeletedPages } from "#lib/util/deleted-pages.ts";
 	import {
@@ -25,7 +29,9 @@
 	import ConversationsSelectionBar from "./ConversationsSelectionBar.svelte";
 	import DeleteConversationsDialog from "./DeleteConversationsDialog.svelte";
 	import ConversationsFilters from "./filters/ConversationsFilters.svelte";
+	import InboxViewTabs from "./InboxViewTabs.svelte";
 	import LazyConversation from "./LazyConversation.svelte";
+	import LockedChatsGate from "./LockedChatsGate.svelte";
 	import { MountQueue } from "./mount-queue";
 
 	let {
@@ -47,8 +53,30 @@
 	const conversations: ConversationsState = getConversations();
 	const mobile = below("split");
 	const mountQueue = new MountQueue();
+	const phase02 = new InboxPhase02Controller();
 
-	onDestroy(() => mountQueue.destroy());
+	$effect(() => {
+		const rawPid = conversations.ourProfileId;
+		if (rawPid === undefined || rawPid === null) return;
+		return untrack(() => phase02.loadAccount(String(rawPid)));
+	});
+
+	const stopPanicListener = onPanicActivated(() =>
+		phase02.onPanic(() => {
+			selection.clear();
+			selecting = false;
+		}),
+	);
+
+	onDestroy(() => {
+		stopPanicListener();
+		phase02.destroy();
+		mountQueue.destroy();
+	});
+
+	const displayedEntries = $derived(
+		phase02.filterEntries(conversations.entries),
+	);
 
 	$effect(() => {
 		if (!covered) conversations.noteListViewed();
@@ -209,6 +237,10 @@
 		layer: "screen",
 	});
 
+	const allSelected = $derived(
+		phase02.areAllSelected(displayedEntries, selection),
+	);
+
 	function pinSelected() {
 		const pinned = !allPinned;
 		void exitSelectionKeepingFocus({
@@ -269,6 +301,21 @@
 		count={selection.size}
 		{allPinned}
 		{allMuted}
+		{allSelected}
+		inArchiveView={phase02.activeView === "archived"}
+		onSelectAll={() => phase02.toggleSelectAll(displayedEntries, selection)}
+		onArchive={() => {
+			const ids = selection.values();
+			exitSelection();
+			void phase02.archiveOrUnarchive(ids);
+		}}
+		onMarkRead={() => {
+			const ids = selection.values();
+			exitSelection();
+			void phase02.runMarkReadBatch(ids, (id) =>
+				conversations.markRead(id),
+			);
+		}}
 		onPin={pinSelected}
 		onMute={muteSelected}
 		onDelete={() => requestDelete(selection.values())}
@@ -329,6 +376,111 @@
 					data-refresh-content
 					class="min-h-overscrollable flex shrink-0 flex-col gap-1 pb-nav-clear"
 				>
+					{#if !selecting}
+						<InboxViewTabs
+							activeView={phase02.activeView}
+							onChangeView={(view) => {
+								phase02.activeView = view;
+								exitSelection();
+							}}
+							onEnterSelectMode={() => {
+								const first =
+									phase02.eligibleIds(displayedEntries)[0];
+								if (!first) return;
+								selecting = true;
+								selection.add(first);
+							}}
+						/>
+					{/if}
+					{#if phase02.batchProgress}
+						<div
+							role="status"
+							class="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs"
+						>
+							<span>
+								{t("chat.inboxViews.batchProgress", {
+									completed: String(
+										phase02.batchProgress.completed,
+									),
+									total: String(phase02.batchProgress.total),
+								})}
+							</span>
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								class="h-7 text-xs"
+								onclick={() => phase02.cancelBatch()}
+							>
+								{t("chat.inboxViews.batchCancel")}
+							</Button>
+						</div>
+					{:else if phase02.batchSummary}
+						<div
+							role="status"
+							class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs"
+						>
+							<span>
+								{t("chat.inboxViews.batchSummary", {
+									total: String(phase02.batchSummary.total),
+									succeeded: String(
+										phase02.batchSummary.succeeded,
+									),
+									failed: String(phase02.batchSummary.failed),
+								})}
+							</span>
+							<div class="flex gap-1">
+								{#if phase02.batchSummary.failedItems.length > 0}
+									<Button
+										type="button"
+										size="sm"
+										variant="secondary"
+										class="h-7 text-xs"
+										onclick={() =>
+											void phase02.runMarkReadBatch(
+												phase02.batchSummary!
+													.failedItems,
+												(id) =>
+													conversations.markRead(id),
+											)}
+									>
+										{t("chat.inboxViews.batchRetryFailed")}
+									</Button>
+								{/if}
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									class="h-7 text-xs"
+									onclick={() => phase02.dismissSummary()}
+								>
+									{t("chat.inboxViews.batchDismiss")}
+								</Button>
+							</div>
+						</div>
+					{/if}
+					{#if phase02.activeView === "locked" && !lockedChatsStore.authorized}
+						<LockedChatsGate />
+					{:else if displayedEntries.length === 0 && phase02.activeView !== "inbox"}
+						<div
+							class="flex flex-col items-center gap-1 py-12 text-center"
+						>
+							<p class="text-sm font-medium">
+								{phase02.activeView === "archived"
+									? t("chat.inboxViews.archivedEmptyTitle")
+									: t("chat.inboxViews.lockedEmptyTitle")}
+							</p>
+							<p class="text-xs text-muted-foreground">
+								{phase02.activeView === "archived"
+									? t(
+											"chat.inboxViews.archivedEmptyDescription",
+										)
+									: t(
+											"chat.inboxViews.lockedEmptyDescription",
+										)}
+							</p>
+						</div>
+					{/if}
 					<div
 						bind:this={rows}
 						role="grid"
@@ -339,7 +491,7 @@
 						class="flex flex-col gap-1 empty:hidden"
 						{@attach roving.container}
 					>
-						{#each conversations.entries as conversation, i (conversation.data.conversationId)}
+						{#each displayedEntries as conversation, i (conversation.data.conversationId)}
 							{@const conversationId =
 								conversation.data.conversationId}
 							<div
@@ -352,7 +504,8 @@
 									eager={i < EAGER_COUNT}
 									queue={mountQueue}
 									selection={selecting ? selection : null}
-									onEnterSelection={mobile.current
+									onEnterSelection={mobile.current &&
+									phase02.activeView !== "locked"
 										? () =>
 												void enterSelection(
 													conversationId,

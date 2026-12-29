@@ -19,9 +19,6 @@ vi.mock("./(navbar)/settings/(me)/ProfileLink.svelte", () => ({
 vi.mock("./(navbar)/settings/(me)/SignOutButton.svelte", () => ({
 	default: () => {},
 }));
-vi.mock("./(navbar)/settings/(me)/Socials.svelte", () => ({
-	default: () => {},
-}));
 vi.mock("#lib/app-data/preferences.svelte.ts", () => ({
 	hydratePreferences: () => new Promise(() => {}),
 	preferencesSnapshot: () => ({ geohash: null }),

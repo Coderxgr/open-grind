@@ -9,14 +9,30 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { api, errorToast, sonner } = vi.hoisted(() => ({
-	api: { deleteAlbum: vi.fn<() => Promise<void>>() },
-	errorToast: { showErrorToast: vi.fn() },
-	sonner: { toast: { success: vi.fn() } },
-}));
+const { api, errorToast, sonner, albumLightbox, downloads } = vi.hoisted(
+	() => ({
+		api: { deleteAlbum: vi.fn<() => Promise<void>>() },
+		errorToast: { showErrorToast: vi.fn() },
+		sonner: {
+			toast: {
+				success: vi.fn(),
+				info: vi.fn(),
+				error: vi.fn(),
+			},
+		},
+		albumLightbox: { loadAlbumSlides: vi.fn() },
+		downloads: {
+			albumDownloadsStore: {
+				enqueueRemaining: vi.fn(),
+			},
+		},
+	}),
+);
 
 vi.mock("#lib/api/messaging/albums.ts", () => api);
 vi.mock("#lib/api/error-toast.ts", () => errorToast);
+vi.mock("#lib/components/album/album-lightbox.ts", () => albumLightbox);
+vi.mock("#lib/downloads/album-downloads.svelte.ts", () => downloads);
 vi.mock("svelte-sonner", () => sonner);
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
@@ -32,12 +48,17 @@ function renderMenu(): HTMLElement {
 	return screen.getByRole("button");
 }
 
-async function openMenu(trigger: HTMLElement): Promise<HTMLElement> {
+async function openMenuItems(trigger: HTMLElement): Promise<HTMLElement[]> {
 	await fireEvent.keyDown(trigger, { key: "Enter" });
-	const [deleteItem] = await screen.findAllByRole("menuitem", {
-		hidden: true,
-	});
-	if (deleteItem === undefined) throw new Error("no menu item");
+	const items = await screen.findAllByRole("menuitem", { hidden: true });
+	if (items.length < 2) throw new Error("expected download and delete items");
+	return items;
+}
+
+async function openMenu(trigger: HTMLElement): Promise<HTMLElement> {
+	const items = await openMenuItems(trigger);
+	const deleteItem = items[1];
+	if (deleteItem === undefined) throw new Error("no delete menu item");
 	return deleteItem;
 }
 
@@ -100,6 +121,45 @@ describe("album menu", () => {
 			expect(errorToast.showErrorToast).toHaveBeenCalledWith({
 				label: "Couldn’t delete album",
 				error: failure,
+			}),
+		);
+	});
+
+	it("queues all eligible album items with honest counts", async () => {
+		albumLightbox.loadAlbumSlides.mockResolvedValue([
+			{
+				contentId: 1,
+				contentType: "image/jpeg",
+				processing: false,
+				url: "https://cdns.grindr.com/1.jpg",
+			},
+			{
+				contentId: 2,
+				contentType: "video/mp4",
+				processing: false,
+				url: "https://cdns.grindr.com/2.mp4",
+			},
+		]);
+		downloads.albumDownloadsStore.enqueueRemaining.mockResolvedValue({
+			queued: 1,
+			skipped: 1,
+			failed: 1,
+		});
+		const [downloadItem] = await openMenuItems(renderMenu());
+		expect(downloadItem?.textContent.trim()).toBe("Download all");
+		await fireEvent.click(downloadItem!);
+
+		await vi.waitFor(() =>
+			expect(sonner.toast.info).toHaveBeenCalledWith(
+				"1 queued · 1 skipped · 1 unavailable",
+			),
+		);
+		expect(downloads.albumDownloadsStore.enqueueRemaining).toHaveBeenCalledWith(
+			expect.objectContaining({
+				profileId: "1",
+				albumId: ALBUM_ID,
+				albumViewable: true,
+				ourAlbum: true,
 			}),
 		);
 	});

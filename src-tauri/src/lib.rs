@@ -1,3 +1,4 @@
+mod accounts;
 pub mod api;
 mod app_data;
 mod app_language;
@@ -11,6 +12,8 @@ mod appimage;
 mod background_task;
 #[cfg(any(target_os = "ios", test))]
 mod backup_exclusion;
+mod browse_features;
+mod chat_features;
 #[cfg(target_os = "ios")]
 mod child_scroller;
 #[cfg(target_os = "windows")]
@@ -33,6 +36,7 @@ mod media_picker;
 mod native_strings;
 #[cfg(any(target_os = "ios", test))]
 mod page_point;
+mod phase05;
 mod photo;
 #[cfg(test)]
 mod pin_support;
@@ -50,6 +54,7 @@ mod regional;
 #[cfg(test)]
 mod scratch_dir;
 mod scroll_phase;
+mod security;
 #[cfg(any(target_os = "ios", test))]
 mod soft_keyboard;
 mod state;
@@ -277,6 +282,7 @@ pub fn run() {
 
 	builder
         .plugin(disguise::plugin())
+        .plugin(security::plugin())
         .plugin(regional::plugin())
         .plugin(app_language::plugin())
         .manage(AppState {
@@ -384,6 +390,69 @@ pub fn run() {
             disguise::disguise_select,
             disguise::disguise_take_resume,
             disguise::disguise_previews,
+            security::security_watch_events,
+            security::security_state,
+            security::security_set_screenshot_mode,
+            security::security_set_recent_apps_privacy,
+            security::security_set_panic_mode_enabled,
+            security::security_set_face_down_enabled,
+            security::security_trigger_panic_mode,
+            security::security_clear_panic_cover,
+            security::security_set_notification_privacy_mode,
+            security::security_set_route_state,
+            security::security_enroll_pin,
+            security::security_verify_pin,
+            security::security_change_pin,
+            security::security_disable_app_lock,
+            security::security_update_app_lock_options,
+            security::security_lock_now,
+            security::security_enable_biometric,
+            security::security_disable_biometric,
+            security::security_authenticate_biometric,
+            security::security_open_system_settings,
+            security::security_restart_app,
+            security::security_get_dynamic_colors,
+            security::security_get_device_storage,
+            security::security_get_network_status,
+            phase05::storage_get_overview,
+            phase05::storage_clear_cache,
+            phase05::downloads_meta_load,
+            phase05::downloads_meta_save,
+            phase05::album_media_save_to_device,
+            phase05::album_media_cancel_download,
+            phase05::download_open_file,
+            phase05::download_delete_file,
+            phase05::download_pick_custom_folder,
+            phase05::download_get_custom_folder,
+            phase05::download_reset_custom_folder,
+            phase05::download_load_thumbnail,
+            phase05::download_notify_state,
+            phase05::developer_fetch_official_releases,
+            accounts::accounts_load,
+            accounts::accounts_sync_profile,
+            accounts::accounts_prepare_add,
+            accounts::accounts_complete_add,
+            accounts::accounts_cancel_add,
+            accounts::accounts_switch,
+            accounts::accounts_remove,
+            accounts::accounts_sign_out_all,
+            chat_features::chat_archive_load,
+            chat_features::chat_archive_save,
+            chat_features::chat_quick_replies_load,
+            chat_features::chat_quick_replies_save,
+            chat_features::chat_lock_status,
+            chat_features::chat_lock_is_conversation_locked,
+            chat_features::chat_lock_authorize_pin,
+            chat_features::chat_lock_authorize_biometric,
+            chat_features::chat_lock_add,
+            chat_features::chat_lock_remove,
+            chat_features::chat_lock_invalidate_session,
+            browse_features::browse_presets_load,
+            browse_features::browse_presets_save,
+            browse_features::browse_favorite_folders_load,
+            browse_features::browse_favorite_folders_save,
+            browse_features::browse_saved_locations_load,
+            browse_features::browse_saved_locations_save,
             #[cfg(any(target_os = "android", desktop))]
             api::update::commands::updater_capability,
             #[cfg(any(target_os = "android", desktop))]
@@ -594,6 +663,10 @@ pub fn run() {
                         if next == stored {
                             continue;
                         }
+                        if crate::accounts::is_persistence_suspended() {
+                            stored = next;
+                            continue;
+                        }
                         match &next {
                             Some(c) => {
                                 if let Err(e) = AuthStorage::set_credentials(c) {
@@ -607,12 +680,17 @@ pub fn run() {
                 });
             }
 
+            // Restore the signing key synchronously before exposing AppState.client
+            // so the very first post-switch/cold-start request never races with it.
+            tauri::async_runtime::block_on(SigningKeyStorage::restore(&client));
+
             {
-                let client = client.clone();
                 let mut key_rx = client.signing_key_receiver();
                 tauri::async_runtime::spawn(async move {
-                    SigningKeyStorage::restore(&client).await;
                     while key_rx.changed().await.is_ok() {
+                        if crate::accounts::is_persistence_suspended() {
+                            continue;
+                        }
                         let key = key_rx.borrow().clone();
                         match key {
                             Some(k) => {

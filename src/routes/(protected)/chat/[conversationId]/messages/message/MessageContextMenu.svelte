@@ -2,8 +2,11 @@
 	import ArrowBendUpLeftIcon from "phosphor-svelte/lib/ArrowBendUpLeftIcon";
 	import ArrowClockwiseIcon from "phosphor-svelte/lib/ArrowClockwiseIcon";
 	import ArrowUUpLeftIcon from "phosphor-svelte/lib/ArrowUUpLeftIcon";
+	import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
 	import CopyIcon from "phosphor-svelte/lib/CopyIcon";
+	import DownloadSimpleIcon from "phosphor-svelte/lib/DownloadSimpleIcon";
 	import FlagIcon from "phosphor-svelte/lib/FlagIcon";
+	import TranslateIcon from "phosphor-svelte/lib/TranslateIcon";
 	import TrashIcon from "phosphor-svelte/lib/TrashIcon";
 	import WarningCircleIcon from "phosphor-svelte/lib/WarningCircleIcon";
 	import type { ComponentProps } from "svelte";
@@ -28,6 +31,10 @@
 		onReply,
 		onReport,
 		onReact,
+		onTranslate,
+		onSaveAsPhrase,
+		onDownload,
+		downloadLabel,
 		...props
 	}: ComponentProps<typeof ContextMenu> & {
 		textContent?: string;
@@ -40,6 +47,10 @@
 		onReply?: () => void;
 		onReport?: () => void;
 		onReact?: (reactionId: number) => void;
+		onTranslate?: () => void;
+		onSaveAsPhrase?: () => void;
+		onDownload?: () => void;
+		downloadLabel?: string;
 	} = $props();
 
 	// A screen reader keeps the double tap that reacts for itself.
@@ -126,6 +137,45 @@
 			>
 				<CopyIcon />
 				{t("chat.message.contextMenu.copy")}
+			</Button>
+			{#if onTranslate}
+				<Button
+					variant="ghost"
+					role="menuitem"
+					onclick={() => {
+						onTranslate();
+						props.onClose();
+					}}
+				>
+					<TranslateIcon />
+					{t("chat.message.contextMenu.translate")}
+				</Button>
+			{/if}
+			{#if onSaveAsPhrase}
+				<Button
+					variant="ghost"
+					role="menuitem"
+					onclick={() => {
+						onSaveAsPhrase();
+						props.onClose();
+					}}
+				>
+					<BookmarkSimpleIcon />
+					{t("chat.message.contextMenu.saveAsPhrase")}
+				</Button>
+			{/if}
+		{/if}
+		{#if onDownload}
+			<Button
+				variant="ghost"
+				role="menuitem"
+				onclick={() => {
+					onDownload();
+					props.onClose();
+				}}
+			>
+				<DownloadSimpleIcon />
+				{downloadLabel ?? t("chat.message.contextMenu.downloadVoice")}
 			</Button>
 		{/if}
 		{#if onRetry}

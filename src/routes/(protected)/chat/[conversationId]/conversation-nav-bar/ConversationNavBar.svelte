@@ -1,13 +1,21 @@
 <script lang="ts">
 	import ArrowLeftIcon from "phosphor-svelte/lib/ArrowLeftIcon";
+	import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
 
 	import BackLink from "#lib/components/navigation/BackLink.svelte";
 	import ProgressiveBlur from "#lib/components/shared/ProgressiveBlur.svelte";
+	import { Button } from "#lib/components/ui/button/index.ts";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { topChrome } from "#lib/util/screen-chrome.svelte.ts";
 	import { getConversationState } from "../conversation-state.svelte";
 	import ConversationNavBarProfile from "./ConversationNavBarProfile.svelte";
+
+	let {
+		onToggleSearch,
+	}: {
+		onToggleSearch?: () => void;
+	} = $props();
 
 	const conversationState = $derived(getConversationState()());
 </script>
@@ -40,5 +48,17 @@
 				<Skeleton class="h-3 w-12 rounded-md" />
 			</div>
 		</div>
+	{/if}
+	{#if onToggleSearch}
+		<Button
+			type="button"
+			size="icon-lg"
+			variant="ghost"
+			class="me-2 shrink-0"
+			aria-label={t("chat.search.open")}
+			onclick={onToggleSearch}
+		>
+			<MagnifyingGlassIcon class="size-5" />
+		</Button>
 	{/if}
 </ProgressiveBlur>

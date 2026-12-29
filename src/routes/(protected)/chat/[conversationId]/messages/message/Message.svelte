@@ -6,8 +6,17 @@
 	import type { VirtualElement } from "@floating-ui/dom";
 	import type { Attachment } from "svelte/attachments";
 
+	import SavedPhraseDialog from "#lib/chat/phase02/SavedPhraseDialog.svelte";
 	import DisplayName from "#lib/components/profile/DisplayName.svelte";
 	import { Button } from "#lib/components/ui/button/index.ts";
+	import {
+		queueChatMediaDownload,
+		resolveDownloadableChatMediaFromMessage,
+	} from "#lib/downloads/media-download-contract.ts";
+	import {
+		queueVoiceMessageDownload,
+		resolveDownloadableVoiceFromMessage,
+	} from "#lib/downloads/voice-download.ts";
 	import { formatClockTime } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { focusIsLost } from "#lib/platform/reveal-keyboard-focus.ts";
@@ -20,6 +29,7 @@
 		wheelInputMode,
 	} from "#lib/util/swipe-to-reply.svelte.ts";
 	import type { ApiResponseMessage } from "#lib/model/messaging/messages.ts";
+	import MessageTranslateDialog from "../../MessageTranslateDialog.svelte";
 	import AlbumContentMessage from "./AlbumContentMessage.svelte";
 	import AlbumMessage from "./AlbumMessage.svelte";
 	import { type MessageRefs, setMessageContext } from "./context";
@@ -100,8 +110,17 @@
 				return undefined;
 		}
 	});
+	const downloadableVoice = $derived(
+		resolveDownloadableVoiceFromMessage(message, status),
+	);
+	const downloadableChatMedia = $derived(
+		resolveDownloadableChatMediaFromMessage(message, isOut, status),
+	);
+
 	const hasMenuActions = $derived(
 		textContent !== undefined ||
+			downloadableVoice !== null ||
+			downloadableChatMedia !== null ||
 			[onReply, onDelete, onUnsend, onRetry, onCopyError, onReport].some(
 				(action) => action !== undefined,
 			),
@@ -133,6 +152,8 @@
 	const statusId = `${uid}-status`;
 
 	let contextMenuOpen = $state(false);
+	let translateDialogOpen = $state(false);
+	let saveAsPhraseOpen = $state(false);
 	let openedByKeyboard = $state(false);
 	let menuOpener: HTMLElement | null = null;
 	let rowElement: HTMLElement | null = $state(null);
@@ -148,32 +169,12 @@
 	let inheritedStyles = $state("");
 
 	const INHERITED_PROPS = [
-		"font-size",
-		"font-family",
-		"font-weight",
-		"font-style",
-		"font-variant",
-		"font-stretch",
-		"line-height",
-		"letter-spacing",
-		"word-spacing",
-		"text-transform",
-		"text-indent",
-		"text-align",
-		"text-decoration",
-		"color",
-		"direction",
-		"white-space",
-		"word-break",
-		"overflow-wrap",
-		"tab-size",
-		"hyphens",
-		"cursor",
-		"border-collapse",
-		"border-spacing",
-		"list-style",
-		"list-style-type",
-		"quotes",
+		"font-size", "font-family", "font-weight", "font-style", "font-variant",
+		"font-stretch", "line-height", "letter-spacing", "word-spacing",
+		"text-transform", "text-indent", "text-align", "text-decoration", "color",
+		"direction", "white-space", "word-break", "overflow-wrap", "tab-size",
+		"hyphens", "cursor", "border-collapse", "border-spacing", "list-style",
+		"list-style-type", "quotes",
 	];
 
 	$effect(() => {
@@ -363,12 +364,14 @@
 			<AlbumContentMessage message={message.body} />
 		{:else if message.type === "ProfilePhotoReply"}
 			<ProfilePhotoReplyMessage message={message.body} {isOut} />
-		{:else if message.type === "Video" || message.type === "PrivateVideo"}
+		{:else if message.type === "Video" || message.type === "PrivateVideo" || message.type === "NonExpiringVideo"}
 			<VideoMessage
 				message={message.body}
+				messageType={message.type}
 				conversationId={message.conversationId}
 				messageId={message.messageId}
 				delivered={status !== "pending" && status !== "error"}
+				unsent={message.unsent}
 				{isOut}
 			/>
 		{:else if message.type === "Audio"}
@@ -546,5 +549,37 @@
 		{onReply}
 		{onReport}
 		{onReact}
+		onTranslate={textContent !== undefined
+			? () => (translateDialogOpen = true)
+			: undefined}
+		onSaveAsPhrase={isOut &&
+		!message.unsent &&
+		message.type === "Text" &&
+		textContent !== undefined
+			? () => (saveAsPhraseOpen = true)
+			: undefined}
+		onDownload={downloadableVoice !== null
+			? () => void queueVoiceMessageDownload(downloadableVoice)
+			: downloadableChatMedia !== null
+				? () => void queueChatMediaDownload(downloadableChatMedia)
+				: undefined}
+		downloadLabel={downloadableVoice !== null
+			? t("chat.message.contextMenu.downloadVoice")
+			: t("media.lightbox.download")}
+	/>
+{/if}
+
+{#if translateDialogOpen && textContent !== undefined}
+	<MessageTranslateDialog
+		bind:open={translateDialogOpen}
+		originalText={textContent}
+	/>
+{/if}
+
+{#if saveAsPhraseOpen && isOut && !message.unsent && message.type === "Text" && textContent !== undefined}
+	<SavedPhraseDialog
+		bind:open={saveAsPhraseOpen}
+		mode="create"
+		initialText={textContent}
 	/>
 {/if}

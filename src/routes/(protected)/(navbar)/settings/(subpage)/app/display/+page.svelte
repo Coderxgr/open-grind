@@ -7,6 +7,7 @@
 	import AppsMenuEntrySetting from "./AppsMenuEntrySetting.svelte";
 	import BackdropBlurSetting from "./BackdropBlurSetting.svelte";
 	import MatureContentSetting from "./MatureContentSetting.svelte";
+	import GridSettings from "./GridSettings.svelte";
 	import UnitsSetting from "./UnitsSetting.svelte";
 </script>
 
@@ -14,6 +15,7 @@
 	<MatureContentSetting />
 {/if}
 <UnitsSetting />
+<GridSettings />
 <BackdropBlurSetting />
 {#if hapticsAvailable()}
 	<PreferenceSwitchSetting

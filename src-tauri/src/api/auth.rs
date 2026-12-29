@@ -18,6 +18,8 @@ use crate::voice::{EndReason, VoiceRecorder};
 pub mod hidden_account;
 
 static ACCOUNT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static EXPLICIT_REFRESH: tokio::sync::Mutex<()> =
+	tokio::sync::Mutex::const_new(());
 
 type AccountChange = tokio::sync::MutexGuard<'static, ()>;
 
@@ -197,11 +199,18 @@ pub async fn refresh_session(
 	state: tauri::State<'_, AppState>,
 	geohash: Option<String>,
 ) -> Result<SignInResult, AppError> {
+	let _one_at_a_time = EXPLICIT_REFRESH.lock().await;
 	let client = state.client()?;
 	let result = client
 		.refresh_session_at_geohash(geohash.as_deref())
 		.await
-		.map_err(|e| AppError::from_client_error(e, client))?;
+		.map_err(|e| {
+			crate::api::session_recovery::classify_stale_session(
+				client,
+				AppError::from_client_error(e, client),
+			)
+		})?;
+	crate::api::session_recovery::clear_last_refresh_failure();
 	Ok(SignInResult::from(result))
 }
 

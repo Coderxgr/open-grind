@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { onNavigate } from "$app/navigation";
 	import { onDestroy, tick, untrack } from "svelte";
+	import { toast } from "svelte-sonner";
 
 	import { showErrorToast } from "#lib/api/error-toast.ts";
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
+	import {
+		insertQuickReplyAtCursor,
+		type InsertResult,
+		undoQuickReplyInsert,
+	} from "#lib/chat/phase02/quick-replies.svelte.ts";
 	import MessageTextInput from "#lib/components/shared/MessageTextInput.svelte";
 	import { t } from "#lib/i18n/index.ts";
 	import { draftFromMessage } from "#lib/model/messaging/messages.ts";
@@ -23,6 +29,7 @@
 	import ComposerReplyPreview from "./ComposerReplyPreview.svelte";
 	import ComposerSubmitButton from "./ComposerSubmitButton.svelte";
 	import { setMessageComposerContext } from "./message-composer-context.svelte";
+	import SavedPhrasesBar from "./SavedPhrasesBar.svelte";
 	import ComposerSendMedia from "./send-media/ComposerSendMedia.svelte";
 	import ComposerStickersTrigger from "./stickers/ComposerStickersTrigger.svelte";
 	import ComposerVoiceMessage from "./voice-message/ComposerVoiceMessage.svelte";
@@ -74,7 +81,58 @@
 		voiceMessage?.underway() ??
 			(keptRecording !== null && keptRecording.phase !== "idle"),
 	);
+	const QUICK_REPLY_TOAST_ID = "quick-reply-inserted";
 	let hasRecorded = $state(false);
+	let hasManualText = $state(
+		untrack(() => drafts.get(conversationId).trim().length > 0),
+	);
+	let lastQuickReplyInsert = $state<InsertResult | null>(null);
+
+	function handleQuickReplyInsert(content: string): void {
+		const hadManualText = hasManualText && textContent.trim().length > 0;
+		const wasFocused = document.activeElement === textInput;
+		const start = textInput?.selectionStart ?? textContent.length;
+		const end = textInput?.selectionEnd ?? start;
+		const result = insertQuickReplyAtCursor({
+			currentText: textContent,
+			replyContent: content,
+			cursorStart: start,
+			cursorEnd: end,
+		});
+		lastQuickReplyInsert = result;
+		textContent = result.nextText;
+		void tick().then(() => {
+			if (!textInput) return;
+			if (!wasFocused && document.activeElement !== textInput) {
+				textInput.focus();
+			}
+			textInput.setSelectionRange(result.nextCursor, result.nextCursor);
+			remeasureBeforeResizeObserverCatchesUp();
+		});
+		if (hadManualText) {
+			toast(t("chat.quickReplies.inserted"), {
+				id: QUICK_REPLY_TOAST_ID,
+				action: {
+					label: t("chat.quickReplies.undo"),
+					onClick: () => handleQuickReplyUndo(),
+				},
+			});
+		}
+	}
+
+	function handleQuickReplyUndo(): void {
+		if (!lastQuickReplyInsert) return;
+		const restored = undoQuickReplyInsert({
+			currentText: textContent,
+			snapshot: lastQuickReplyInsert,
+		});
+		if (restored !== null) {
+			textContent = restored;
+			hasManualText = restored.trim().length > 0 && hasManualText;
+			remeasureBeforeResizeObserverCatchesUp();
+		}
+		lastQuickReplyInsert = null;
+	}
 
 	export function lockHintShowing(): boolean {
 		return voiceMessage?.lockHintShowing() ?? false;
@@ -86,6 +144,9 @@
 		try {
 			await onSend([draftFromMessage({ type: "Text", body: { text } })]);
 			textContent = "";
+			hasManualText = false;
+			lastQuickReplyInsert = null;
+			toast.dismiss(QUICK_REPLY_TOAST_ID);
 			drafts.discard(conversationId);
 		} catch (error) {
 			console.error(error);
@@ -106,6 +167,9 @@
 			const stored = drafts.open(openedConversationId);
 			if (textContent === stored) return;
 			textContent = stored;
+			hasManualText = stored.trim().length > 0;
+			lastQuickReplyInsert = null;
+			toast.dismiss(QUICK_REPLY_TOAST_ID);
 			void tick().then(remeasureBeforeResizeObserverCatchesUp);
 		});
 		return () =>
@@ -153,7 +217,9 @@
 	});
 
 	function takeTypedText(text: string) {
-		if (!recording) textContent = text;
+		if (recording) return;
+		textContent = text;
+		hasManualText = text.trim().length > 0;
 	}
 
 	function focusTrigger({ sheet }: { sheet: ComposerSheet }) {
@@ -195,6 +261,7 @@
 	{#if replyTo}
 		<ComposerReplyPreview message={replyTo} onCancel={onCancelReply} />
 	{/if}
+	<SavedPhrasesBar onInsert={handleQuickReplyInsert} />
 	<div
 		id={statusId}
 		role="status"

@@ -138,6 +138,11 @@ async fn handle_auth_event<R: Runtime>(
 			.ok();
 		}
 		grindr::AuthEvent::RefreshFailed { message, kind, .. } => {
+			crate::api::session_recovery::record_refresh_failure(
+				profile_id,
+				kind,
+				message.clone(),
+			);
 			report_refresh_failure(
 				app,
 				message,
@@ -146,6 +151,7 @@ async fn handle_auth_event<R: Runtime>(
 			);
 		}
 		grindr::AuthEvent::RefreshRecovered => {
+			crate::api::session_recovery::clear_last_refresh_failure();
 			app.emit("auth:session-ok", ()).ok();
 		}
 		grindr::AuthEvent::Banned(info) => {

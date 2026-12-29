@@ -1,10 +1,16 @@
 <script lang="ts">
+	import BookmarkSimpleIcon from "phosphor-svelte/lib/BookmarkSimpleIcon";
 	import { untrack } from "svelte";
 
 	import {
 		preferencesLoaded,
 		preferencesSnapshot,
 	} from "#lib/app-data/preferences.svelte.ts";
+	import {
+		formatCoordinates,
+		isValidCoordinatePair,
+		savedLocationsStore,
+	} from "#lib/browse/phase03/saved-locations.svelte.ts";
 	import Button from "#lib/components/ui/button/button.svelte";
 	import { Label } from "#lib/components/ui/label/index.ts";
 	import * as ResponsiveDialog from "#lib/components/ui/responsive-dialog/index.ts";
@@ -20,6 +26,7 @@
 
 	let {
 		onSubmit,
+		onOpenSavedPlaces,
 		open = $bindable(),
 		pinPos = $bindable(),
 	}: {
@@ -27,6 +34,7 @@
 			geohash: string;
 			autoUpdateLocation: boolean;
 		}) => void;
+		onOpenSavedPlaces?: () => void;
 		open: boolean;
 		pinPos?: { lat: number; lon: number } | undefined;
 	} = $props();
@@ -70,9 +78,16 @@
 	});
 
 	function onSubmitPin() {
-		if (!pinPos) return;
+		if (!pinPos || !isValidCoordinatePair(pinPos.lat, pinPos.lon)) return;
 		const geohash = encodeGeohash({ lat: pinPos.lat, lon: pinPos.lon });
 		const submission = { geohash, autoUpdateLocation };
+		if (!autoUpdateLocation) {
+			void savedLocationsStore.recordRecent({
+				geohash,
+				lat: pinPos.lat,
+				lon: pinPos.lon,
+			});
+		}
 		open = false;
 		void onSubmit(submission);
 	}
@@ -133,15 +148,38 @@
 			>
 				{@render mapPicker()}
 			</div>
+			{#if pinPos}
+				<p class="px-1 pb-1 font-mono text-xs text-muted-foreground">
+					{formatCoordinates(pinPos.lat, pinPos.lon)}
+				</p>
+			{/if}
 			<ResponsiveDialog.Footer
-				dialogClass={{ "sm:justify-between": gpsAvailable }}
+				dialogClass={{
+					"sm:justify-between":
+						gpsAvailable || Boolean(onOpenSavedPlaces),
+				}}
 				drawerClass="pt-2"
 			>
-				{#if gpsAvailable}
-					{@render trackGpsAutomaticallySwitcher({
-						class: desktop ? "-ms-3" : "-ms-2.75",
-					})}
-				{/if}
+				<div class="flex flex-wrap items-center gap-2">
+					{#if gpsAvailable}
+						{@render trackGpsAutomaticallySwitcher({
+							class: desktop ? "-ms-3" : "-ms-2.75",
+						})}
+					{/if}
+					{#if onOpenSavedPlaces}
+						<Button
+							type="button"
+							variant="outline"
+							onclick={() => {
+								open = false;
+								onOpenSavedPlaces();
+							}}
+						>
+							<BookmarkSimpleIcon class="size-4" />
+							{t("browse.savedPlaces.openFromMap")}
+						</Button>
+					{/if}
+				</div>
 				{@render saveButton()}
 			</ResponsiveDialog.Footer>
 		</ResponsiveDialog.Content>

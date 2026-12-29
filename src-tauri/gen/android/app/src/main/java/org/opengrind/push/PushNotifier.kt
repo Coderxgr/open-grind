@@ -19,6 +19,8 @@ import org.opengrind.R
 import org.opengrind.disguise.Disguise
 import org.opengrind.language.NativeLanguage
 import org.opengrind.push.ConversationNotification.Withdrawal
+import org.opengrind.security.SecurityController
+import org.opengrind.security.SecurityStore
 
 object PushNotifier {
 	const val EXTRA_DEEPLINK = "org.opengrind.push.extra.DEEPLINK"
@@ -26,6 +28,7 @@ object PushNotifier {
 	private const val MESSAGES_CHANNEL = "org.opengrind.push.messages"
 	private const val TAPS_CHANNEL = "org.opengrind.push.taps"
 	private const val EXTRA_SENDER_ID = "org.opengrind.push.extra.SENDER_ID"
+	private const val EXTRA_PRIVACY_MODE = "org.opengrind.push.extra.PRIVACY_MODE"
 	private const val HEADER_ID = 0
 
 	fun apply(context: Context, decision: PushDecision) = applyAll(context, listOf(decision))
@@ -79,6 +82,50 @@ object PushNotifier {
 	@Synchronized
 	fun cancelAll(context: Context) {
 		dismiss(context) { it.tag == MESSAGES_CHANNEL || it.tag == TAPS_CHANNEL }
+	}
+
+	@Synchronized
+	fun reconcilePrivacy(context: Context) {
+		val stored = SecurityStore.notificationPrivacyMode(context)
+		val locked = SecurityController.isAppLocked(context)
+		val manager = NotificationManagerCompat.from(context)
+		val affected = active(context).filter { posted ->
+			if (isHeader(posted)) return@filter false
+			if (posted.tag != MESSAGES_CHANNEL && posted.tag != TAPS_CHANNEL) return@filter false
+			val conversationId = posted.notification.extras.getString("org.opengrind.push.extra.CONVERSATION_ID")
+			val isLockedConversation = SecurityController.isLockedChat(context, conversationId)
+			val effective = NotificationPrivacyPolicy.effectiveMode(
+				stored,
+				appLocked = locked,
+				lockedChat = isLockedConversation,
+			)
+			val postedMode = NotificationPrivacyMode.fromWire(
+				posted.notification.extras.getString(EXTRA_PRIVACY_MODE),
+			) ?: NotificationPrivacyMode.Full
+			postedMode.ordinal < effective.ordinal
+		}
+		if (affected.isEmpty()) return
+		val strings = privacyStrings(context)
+		for (posted in affected) {
+			val channel = posted.tag ?: continue
+			val conversationId = posted.notification.extras.getString("org.opengrind.push.extra.CONVERSATION_ID")
+			val isLockedConversation = SecurityController.isLockedChat(context, conversationId)
+			val effective = NotificationPrivacyPolicy.effectiveMode(
+				stored,
+				appLocked = locked,
+				lockedChat = isLockedConversation,
+			)
+			if (effective == NotificationPrivacyMode.Private) {
+				manager.notify(
+					channel,
+					posted.id,
+					buildGenericNotification(context, channel, posted.id, strings, effective),
+				)
+			} else {
+				// Downgrading Full -> HideContent: cancel stale MessagingStyle so no private text or actions remain.
+				manager.cancel(channel, posted.id)
+			}
+		}
 	}
 
 	fun shownConversations(context: Context): List<PushPoll.ShownConversation> =
@@ -149,12 +196,61 @@ object PushNotifier {
 		createChannels(context)
 		val channel = channelOf(decision.kind)
 		val id = decision.postedId
+		val storedMode = SecurityStore.notificationPrivacyMode(context)
+		val appLocked = SecurityController.isAppLocked(context)
+		val lockedChat = SecurityController.isLockedChat(context, decision.groupKey)
+		val effectiveMode = NotificationPrivacyPolicy.effectiveMode(
+			storedMode,
+			appLocked = appLocked,
+			lockedChat = lockedChat,
+		)
+		val strings = privacyStrings(context)
+		val redacted = NotificationPrivacyPolicy.redact(decision, effectiveMode, strings)
 		val builder = builder(context, channel)
 			.setShowWhen(true)
+			.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+			.setPublicVersion(buildPublicVersion(context, channel, strings))
 			.setContentIntent(openIntent(context, id, decision.deeplink))
-			.addExtras(Bundle().apply { putString(EXTRA_SENDER_ID, decision.senderId) })
-		when (decision.kind) {
-			PushKind.Message -> ConversationNotification.post(
+			.addExtras(
+				Bundle().apply {
+					putString(EXTRA_PRIVACY_MODE, effectiveMode.wire)
+					if (redacted.includeSenderMetadata) {
+						putString(EXTRA_SENDER_ID, decision.senderId)
+					}
+				},
+			)
+		when {
+			effectiveMode == NotificationPrivacyMode.Private -> {
+				NotificationManagerCompat.from(context).notify(
+					channel,
+					id,
+					builder
+						.setContentTitle(redacted.title)
+						.setContentText(redacted.body)
+						.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+						.setWhen(decision.timestamp)
+						.build(),
+				)
+			}
+			effectiveMode == NotificationPrivacyMode.HideContent -> {
+				NotificationManagerCompat.from(context).notify(
+					channel,
+					id,
+					builder
+						.setContentTitle(redacted.title)
+						.setContentText(redacted.body)
+						.setCategory(
+							if (decision.kind == PushKind.Message) {
+								NotificationCompat.CATEGORY_MESSAGE
+							} else {
+								NotificationCompat.CATEGORY_SOCIAL
+							},
+						)
+						.setWhen(decision.timestamp)
+						.build(),
+				)
+			}
+			decision.kind == PushKind.Message -> ConversationNotification.post(
 				context,
 				channel,
 				id,
@@ -164,7 +260,7 @@ object PushNotifier {
 				active(context).firstOrNull { it.tag == channel && it.id == id },
 				withdrawn,
 			)
-			PushKind.Tap -> NotificationManagerCompat.from(context).notify(
+			else -> NotificationManagerCompat.from(context).notify(
 				channel,
 				id,
 				builder
@@ -178,6 +274,47 @@ object PushNotifier {
 		}
 		return PostedCard(channel, id)
 	}
+
+	private fun privacyStrings(context: Context): NotificationPrivacyStrings {
+		val localized = NativeLanguage.localized(context)
+		val appLabel = localized.getString(R.string.app_name)
+		return NotificationPrivacyStrings(
+			appLabel = appLabel,
+			genericMessageBody = localized.getString(R.string.push_privacy_hidden_message),
+			genericTapBody = localized.getString(R.string.push_privacy_hidden_tap),
+			hiddenMessageTitle = appLabel,
+			hiddenMessageBody = localized.getString(R.string.push_privacy_generic_body),
+		)
+	}
+
+	private fun buildPublicVersion(
+		context: Context,
+		channel: String,
+		strings: NotificationPrivacyStrings,
+	): Notification = NotificationCompat.Builder(context, channel)
+		.setSmallIcon(Disguise.current(context).notificationIcon)
+		.setColor(ContextCompat.getColor(context, R.color.brand_primary))
+		.setContentTitle(strings.hiddenMessageTitle)
+		.setContentText(strings.hiddenMessageBody)
+		.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+		.build()
+
+	private fun buildGenericNotification(
+		context: Context,
+		channel: String,
+		id: Int,
+		strings: NotificationPrivacyStrings,
+		mode: NotificationPrivacyMode,
+	): Notification = builder(context, channel)
+		.setShowWhen(true)
+		.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+		.setPublicVersion(buildPublicVersion(context, channel, strings))
+		.setContentTitle(strings.hiddenMessageTitle)
+		.setContentText(strings.hiddenMessageBody)
+		.setContentIntent(openIntent(context, id, deeplink = null))
+		.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+		.addExtras(Bundle().apply { putString(EXTRA_PRIVACY_MODE, mode.wire) })
+		.build()
 
 	private fun builder(context: Context, channel: String): NotificationCompat.Builder =
 		NotificationCompat.Builder(context, channel)

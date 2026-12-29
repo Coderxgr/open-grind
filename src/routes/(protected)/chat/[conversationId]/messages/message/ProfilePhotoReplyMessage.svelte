@@ -3,13 +3,15 @@
 	import { matureContentCovered } from "#lib/components/mature-content/mature-content.ts";
 	import MatureContentCover from "#lib/components/mature-content/MatureContentCover.svelte";
 	import MediaImage from "#lib/components/shared/MediaImage.svelte";
+	import { enqueueUnifiedMediaDownload } from "#lib/downloads/media-download-contract.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { mediaHashPublicSchema } from "#lib/model/media.ts";
 	import {
 		draftFromMessage,
 		type ProfilePhotoReplyMessage,
 	} from "#lib/model/messaging/messages.ts";
-	import { profileMediaUrl } from "#lib/util/media.ts";
+	import { extractSourceHttpsUrl, profileMediaUrl } from "#lib/util/media.ts";
+	import { applyPhotoSwipeDownload } from "#lib/util/photoswipe/download.ts";
 	import { openLightbox } from "#lib/util/photoswipe/index.ts";
 	import { applyProfilePhotoReply } from "#lib/util/photoswipe/profile-photo-reply.ts";
 	import { getConversationState } from "../../conversation-state.svelte";
@@ -47,6 +49,39 @@
 			],
 			configure: (lightbox) => {
 				lightbox.on("openingAnimationEnd", () => (loading = false));
+				applyPhotoSwipeDownload(lightbox, {
+					canDownload: () =>
+						src !== null && extractSourceHttpsUrl(src) !== null,
+					onDownload: async () => {
+						const source = extractSourceHttpsUrl(src);
+						if (!source) {
+							return {
+								message: t("media.lightbox.downloadUnavailable"),
+							};
+						}
+						const res = await enqueueUnifiedMediaDownload({
+							origin: "profile-photo-reply",
+							rawUrl: source.url,
+							isVideoHint: source.isVideo,
+							index: 0,
+						});
+						if (res.status === "queued") {
+							return {
+								message: t("media.lightbox.downloadQueued"),
+							};
+						}
+						if (res.status === "duplicate") {
+							return {
+								message: t(
+									"media.lightbox.downloadAlreadyQueued",
+								),
+							};
+						}
+						return {
+							message: t("media.lightbox.downloadUnavailable"),
+						};
+					},
+				});
 				if (isOut) {
 					applyProfilePhotoReply(lightbox, {
 						imageHash: () => message.imageHash,

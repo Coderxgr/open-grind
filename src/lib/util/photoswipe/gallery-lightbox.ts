@@ -1,5 +1,8 @@
 import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
+import { enqueueUnifiedMediaDownload } from "#lib/downloads/media-download-contract.ts";
+import { t } from "#lib/i18n/index.ts";
+import { extractSourceHttpsUrl } from "#lib/util/media.ts";
 import {
 	applyPhotoSwipeBackGesture,
 	applyPhotoSwipeErrorUi,
@@ -10,6 +13,7 @@ import {
 	ZOOM_ANIMATION_MS,
 	ZOOM_SVG,
 } from ".";
+import { applyPhotoSwipeDownload } from "./download";
 import { fullImageSizeInTime, knownFullImageSize } from "./full-size";
 import { applyPhotoSwipePanKeys } from "./pan-keys";
 import { applyPhotoSwipeRoundedCrops } from "./rounded-crop";
@@ -103,6 +107,33 @@ function configure({
 	}
 	applyPhotoSwipeViewportSync(lightbox);
 	applyPhotoSwipeBackGesture(lightbox);
+	applyPhotoSwipeDownload(lightbox, {
+		canDownload: (pswp) => {
+			const src =
+				pswp.currSlide?.data.src ??
+				pswp.getItemData(pswp.currIndex)?.src ??
+				pswp.currSlide?.data.element?.getAttribute("href");
+			return extractSourceHttpsUrl(src) !== null;
+		},
+		onDownload: async (pswp) => {
+			const src =
+				pswp.currSlide?.data.src ??
+				pswp.getItemData(pswp.currIndex)?.src ??
+				pswp.currSlide?.data.element?.getAttribute("href");
+			const res = await enqueueUnifiedMediaDownload({
+				origin: "chat-image",
+				rawUrl: src,
+				index: pswp.currIndex,
+			});
+			if (res.status === "queued") {
+				return { message: t("media.lightbox.downloadQueued") };
+			}
+			if (res.status === "duplicate") {
+				return { message: t("media.lightbox.downloadAlreadyQueued") };
+			}
+			return { message: t("media.lightbox.downloadUnavailable") };
+		},
+	});
 	applyThumbnailHandoff({ lightbox, gallery });
 }
 

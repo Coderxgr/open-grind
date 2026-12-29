@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { toast } from "svelte-sonner";
 
+import { accountsStore } from "#lib/accounts/accounts.svelte.ts";
 import {
 	showAccountRestriction,
 	showAccountStatus,
@@ -18,6 +19,10 @@ import {
 import { noticeStorageBackend } from "#lib/api/storage-notice.ts";
 import { clearProfileCaches } from "#lib/api/users/profiles.ts";
 import { t } from "#lib/i18n/index.ts";
+import {
+	isAppLocked,
+	queueRouteWhileLocked,
+} from "#lib/security/security.svelte.ts";
 
 type AppErrorView = NonNullable<ReturnType<typeof asAppError>>;
 
@@ -66,13 +71,23 @@ export function reportSignInFlowFailure({
 
 const signInPageUnavailable = "sign-in-page-unavailable";
 
-export function finishSignIn(result: {
-	restriction?: Restriction | null;
-}): void {
+export async function finishSignIn(
+	result: { restriction?: Restriction | null },
+	meta?: { authProvider?: string; identifierHint?: string | null },
+): Promise<void> {
 	if (showAccountRestriction(result.restriction)) return;
 	clearProfileCaches();
+	try {
+		await accountsStore.completeAddAccount(meta);
+	} catch (error) {
+		console.error("[sign-in] failed to register added account", error);
+	}
 	void noticeStorageBackend();
-	void goto("/");
+	if (isAppLocked()) {
+		queueRouteWhileLocked("/");
+		return;
+	}
+	await goto("/");
 }
 
 export function reportSignInFailure({

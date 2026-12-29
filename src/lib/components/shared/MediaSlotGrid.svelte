@@ -3,6 +3,7 @@
 	import { flushSync, tick } from "svelte";
 	import { on } from "svelte/events";
 
+	import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
 	import { formatInteger } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { currentPlatform } from "#lib/platform/os.ts";
@@ -219,6 +220,7 @@
 <div
 	bind:this={grid}
 	data-slot="media-slot-grid"
+	data-album-columns={preferencesSnapshot().albumGridColumns}
 	role="list"
 	class="grid grid-cols-3 gap-2"
 	{@attach reorder.grid}

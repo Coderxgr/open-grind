@@ -223,11 +223,14 @@
 
 	function holdFloor(el: HTMLElement): void {
 		if (scrollingToRest) refreshControl?.scrollToRest("smooth");
-		else if (edgeGap(restingFloorDistance) === 0)
+		else if (edgeGap(restingFloorDistance) === 0) {
 			el.scrollTop = el.scrollHeight;
-		else
+			ownScrollTop = el.scrollTop;
+		} else {
 			el.scrollTop =
 				el.scrollHeight - el.clientHeight - restingFloorDistance;
+			ownScrollTop = el.scrollTop;
+		}
 	}
 
 	function retargetRestScroll(): void {

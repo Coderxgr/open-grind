@@ -15,7 +15,12 @@ import type {
 	EdgeZone,
 	SwipeRelease,
 } from "#lib/platform/system-back-gesture.svelte.ts";
-import { ancestorsOf, stackRelation, type StackRelation } from "./hierarchy";
+import {
+	ancestorsOf,
+	stackRelation,
+	type StackRelation,
+	type TrailResolver,
+} from "./hierarchy";
 
 function historyDirection(delta: number): StackRelation {
 	return delta < 0 ? "pop" : "push";
@@ -28,6 +33,7 @@ export class PageStackState {
 	readonly #livePane: () => HTMLElement | null;
 	readonly #reducedMotion: () => boolean;
 	readonly #scope: string;
+	readonly #trail?: TrailResolver;
 
 	#pushedFrom: { path: string }[];
 
@@ -37,6 +43,7 @@ export class PageStackState {
 		livePane,
 		reducedMotion,
 		scope,
+		trail,
 		pushedFrom,
 		snapshots,
 		navigationPending,
@@ -46,6 +53,7 @@ export class PageStackState {
 		livePane: () => HTMLElement | null;
 		reducedMotion: () => boolean;
 		scope: string;
+		trail?: TrailResolver;
 		pushedFrom: { path: string }[];
 		snapshots: ScreenSnapshots;
 		navigationPending: () => boolean;
@@ -68,6 +76,7 @@ export class PageStackState {
 		this.#livePane = livePane;
 		this.#reducedMotion = reducedMotion;
 		this.#scope = scope;
+		this.#trail = trail;
 		this.#pushedFrom = pushedFrom;
 	}
 
@@ -120,7 +129,7 @@ export class PageStackState {
 		const relation =
 			navigation.type === "popstate"
 				? historyDirection(navigation.delta)
-				: stackRelation({ from, to });
+				: stackRelation({ from, to, trail: this.#trail });
 		const slides =
 			relation === "push" ||
 			(relation === "pop" &&
@@ -179,6 +188,6 @@ export class PageStackState {
 	}
 
 	#keepPushedFromOf(pathname: string): void {
-		this.#pushedFrom = ancestorsOf(this.#pushedFrom, pathname);
+		this.#pushedFrom = ancestorsOf(this.#pushedFrom, pathname, this.#trail);
 	}
 }

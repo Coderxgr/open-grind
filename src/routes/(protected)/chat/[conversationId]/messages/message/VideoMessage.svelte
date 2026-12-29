@@ -9,36 +9,69 @@
 		matureContentCovered,
 	} from "#lib/components/mature-content/mature-content.ts";
 	import MatureContentBadge from "#lib/components/mature-content/MatureContentBadge.svelte";
+	import {
+		DEFAULT_VIDEO_KIND,
+		enqueueUnifiedMediaDownload,
+		evaluateChatVideoEligibility,
+		readOptionalNumber,
+		type VideoMessageKind,
+	} from "#lib/downloads/media-download-contract.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { proxyMediaUrl } from "#lib/util/media.ts";
+	import { applyPhotoSwipeDownload } from "#lib/util/photoswipe/download.ts";
 	import { openLightbox } from "#lib/util/photoswipe/index.ts";
-	import type { VideoMessage } from "#lib/model/messaging/messages.ts";
+	import type {
+		NonExpiringVideoMessage,
+		PrivateVideoMessage,
+		VideoMessage,
+	} from "#lib/model/messaging/messages.ts";
 	import { MessageMediaState } from "./message-media.svelte";
 
-	type VideoBody = VideoMessage["body"];
+	type AnyVideoBody =
+		| VideoMessage["body"]
+		| PrivateVideoMessage["body"]
+		| NonExpiringVideoMessage["body"];
 
-	type LightboxVideo = { src: string; loop: boolean };
+	type LightboxVideo = {
+		src: string;
+		sourceUrl: string;
+		contentType: string | null;
+		mediaId: number | null;
+		maxViews: number | null;
+		viewsRemaining: number | undefined;
+		messageType: VideoMessageKind;
+		loop: boolean;
+	};
 
 	let {
 		conversationId,
 		messageId,
 		message,
+		messageType = DEFAULT_VIDEO_KIND,
 		delivered,
 		isOut,
+		unsent = false,
 	}: {
 		conversationId: string;
 		messageId: string;
-		message: VideoBody;
+		message: AnyVideoBody;
+		messageType?: VideoMessageKind;
 		delivered: boolean;
 		isOut: boolean;
+		unsent?: boolean;
 	} = $props();
 
 	const media = new MessageMediaState();
 	const covered = $derived(!isOut && matureContentCovered());
+	const isNonExpiring = $derived(messageType === "NonExpiringVideo");
 
-	let viewsRemaining = $derived(message.viewsRemaining ?? 0);
+	let viewsRemaining = $derived(
+		readOptionalNumber(message, "viewsRemaining") ?? 0,
+	);
 
-	const playable = $derived(delivered && viewsRemaining > 0);
+	const playable = $derived(
+		delivered && !unsent && (isNonExpiring || viewsRemaining > 0),
+	);
 
 	type PlayerState =
 		| { status: "idle" }
@@ -65,14 +98,31 @@
 			conversationId,
 			messageId,
 		});
-		if (refetched.type !== "Video" && refetched.type !== "PrivateVideo") {
+		if (
+			refetched.type !== "Video" &&
+			refetched.type !== "PrivateVideo" &&
+			refetched.type !== "NonExpiringVideo"
+		) {
 			throw new Error(`Expected a video message, got ${refetched.type}`);
 		}
-		const src = proxyMediaUrl(refetched.body.url, { as: "video" });
-		if (src === null) return null;
+		const body = refetched.body;
+		const rawUrl = body.url ?? null;
+		const src = proxyMediaUrl(rawUrl, { as: "video" });
+		if (src === null || rawUrl === null) return null;
+		const nextMaxViews = readOptionalNumber(body, "maxViews") ?? null;
+		const nextViewsRemaining = readOptionalNumber(body, "viewsRemaining");
 		return {
-			video: { src, loop: refetched.body.looping === true },
-			viewsLeft: refetched.body.viewsRemaining ?? 0,
+			video: {
+				src,
+				sourceUrl: rawUrl,
+				contentType: body.contentType ?? null,
+				mediaId: body.mediaId ?? null,
+				maxViews: nextMaxViews,
+				viewsRemaining: nextViewsRemaining,
+				messageType: refetched.type,
+				loop: body.looping === true,
+			},
+			viewsLeft: nextViewsRemaining ?? 0,
 		};
 	}
 
@@ -104,9 +154,55 @@
 		if (player.status !== "open") return;
 		const { video, viewsLeft } = player;
 		const controller = new AbortController();
+		const eligibility = evaluateChatVideoEligibility({
+			messageType: video.messageType,
+			isOut,
+			url: video.sourceUrl,
+			contentType: video.contentType,
+			maxViews: video.maxViews,
+			viewsRemaining: video.viewsRemaining,
+			delivered,
+			unsent,
+		});
 		openLightbox({
 			items: [video],
 			videoAt: () => ({ src: video.src, poster: null, loop: video.loop }),
+			configure: (lightbox) => {
+				applyPhotoSwipeDownload(lightbox, {
+					canDownload: () => eligibility.eligible,
+					onDownload: async () => {
+						if (!eligibility.eligible) {
+							return {
+								message: t("media.lightbox.downloadUnavailable"),
+							};
+						}
+						const res = await enqueueUnifiedMediaDownload({
+							origin: "chat-video",
+							explicitContentId: video.mediaId,
+							albumId: null,
+							rawUrl: eligibility.sourceUrl,
+							mimeTypeHint: eligibility.mimeType,
+							isVideoHint: true,
+							index: 0,
+						});
+						if (res.status === "queued") {
+							return {
+								message: t("media.lightbox.downloadQueued"),
+							};
+						}
+						if (res.status === "duplicate") {
+							return {
+								message: t(
+									"media.lightbox.downloadAlreadyQueued",
+								),
+							};
+						}
+						return {
+							message: t("media.lightbox.downloadUnavailable"),
+						};
+					},
+				});
+			},
 			signal: controller.signal,
 			onClosed: () => finishPlayback(viewsLeft),
 		}).catch((error: unknown) => {
@@ -130,7 +226,11 @@
 
 {#snippet bubbleContent()}
 	<VideoCameraIcon size={24} weight="fill" class="shrink-0" />
-	<span>{t("chat.messagePreview.expiringVideo")}</span>
+	<span>
+		{isNonExpiring
+			? t("chat.messagePreview.video")
+			: t("chat.messagePreview.expiringVideo")}
+	</span>
 	{#if playable && covered}
 		<MatureContentBadge />
 	{/if}

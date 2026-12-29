@@ -89,4 +89,52 @@ describe("pushedFromChain", () => {
 			pushedFromChain({ pathname: "/settings/app", earlier: [] }),
 		).toEqual([]);
 	});
+
+	it("follows logical parent trails for non-prefix Storage Manager children", () => {
+		const trails: Record<string, string[]> = {
+			"/settings/app/storage": ["/settings", "/settings/app/storage"],
+			"/settings/app/downloads": [
+				"/settings",
+				"/settings/app/storage",
+				"/settings/app/downloads",
+			],
+			"/settings/app/backup": [
+				"/settings",
+				"/settings/app/storage",
+				"/settings/app/backup",
+			],
+			"/settings/app/network": [
+				"/settings",
+				"/settings/app/storage",
+				"/settings/app/network",
+			],
+		};
+		const trail = (path: string) => trails[path] ?? [path];
+		for (const child of [
+			"/settings/app/downloads",
+			"/settings/app/backup",
+			"/settings/app/network",
+		]) {
+			expect(
+				stackRelation({ from: "/settings/app/storage", to: child, trail }),
+			).toBe("push");
+			expect(
+				stackRelation({ from: child, to: "/settings/app/storage", trail }),
+			).toBe("pop");
+			expect(
+				pushedFromChain({
+					pathname: child,
+					earlier: ["/settings/app/storage", "/settings"],
+					trail,
+				}),
+			).toEqual([{ path: "/settings" }, { path: "/settings/app/storage" }]);
+		}
+		expect(
+			stackRelation({
+				from: "/settings/app/downloads",
+				to: "/settings/app/backup",
+				trail,
+			}),
+		).toBeNull();
+	});
 });

@@ -18,6 +18,7 @@
 		isVisiting = false,
 		hadRecentChat = false,
 		rightNow = "NOT_ACTIVE",
+		onQuickAction,
 		...rest
 	}: {
 		id: number;
@@ -31,6 +32,7 @@
 		isVisiting?: boolean;
 		hadRecentChat?: boolean;
 		rightNow?: RightNowStatus;
+		onQuickAction?: () => void;
 	} & Omit<HTMLAnchorAttributes, "id" | "href" | "onclick"> = $props();
 
 	function openInPager(event: MouseEvent) {
@@ -38,9 +40,21 @@
 		event.preventDefault();
 		void goto(`/profile/${id}`, { state: { profileOrigin: "browse" } });
 	}
+
+	function openMenu(event: MouseEvent) {
+		if (!onQuickAction) return;
+		event.preventDefault();
+		onQuickAction();
+	}
 </script>
 
-<a href="/profile/{id}" onclick={openInPager} class="overflow-hidden" {...rest}>
+<a
+	href="/profile/{id}"
+	onclick={openInPager}
+	oncontextmenu={openMenu}
+	class="overflow-hidden"
+	{...rest}
+>
 	<ProfileMiniCard
 		mediaHash={medias?.[0]?.mediaHash ?? null}
 		{displayName}
