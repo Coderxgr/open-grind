@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { toast } from "svelte-sonner";
 
+import { accountsStore } from "#lib/accounts/accounts.svelte.ts";
 import {
 	showAccountRestriction,
 	showAccountStatus,
@@ -66,11 +67,13 @@ export function reportSignInFlowFailure({
 
 const signInPageUnavailable = "sign-in-page-unavailable";
 
-export function finishSignIn(result: {
-	restriction?: Restriction | null;
-}): void {
+export function finishSignIn(
+	result: { restriction?: Restriction | null },
+	meta?: { authProvider?: string; identifierHint?: string | null },
+): void {
 	if (showAccountRestriction(result.restriction)) return;
 	clearProfileCaches();
+	void accountsStore.completeAddAccount(meta).catch(() => {});
 	void noticeStorageBackend();
 	void goto("/");
 }

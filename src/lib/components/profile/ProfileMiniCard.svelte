@@ -133,7 +133,12 @@
 		</div>
 	{/if}
 	{#if !anonymous}
-		<div class="z-1 flex w-full items-center gap-0.5 p-0.5">
+		<div
+			data-slot="profile-card-meta"
+			class="z-1 flex w-full items-center gap-0.5 p-0.5"
+			style:padding="var(--grid-card-pad, 2px)"
+			style:font-size="var(--grid-card-font, inherit)"
+		>
 			<Badge
 				variant="outline"
 				class="relative max-w-full min-w-0 shrink gap-0 overflow-visible media-pill"

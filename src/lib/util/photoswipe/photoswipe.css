@@ -37,21 +37,90 @@
 	padding-right: var(--safe-area-right);
 }
 
-.pswp :is(.pswp__button--close, .pswp__button--zoom) {
+.pswp :is(.pswp__button--close, .pswp__button--zoom, .pswp__button--download) {
 	@apply media-disc opacity-100;
 	margin-top: 0.75rem;
+	flex-shrink: 0;
+}
+
+.pswp .pswp__button--download[hidden] {
+	display: none !important;
 }
 
 .pswp .pswp__button--close {
 	margin-right: 0.75rem;
 }
 
-.pswp .pswp__button--zoom {
+.pswp :is(.pswp__button--zoom, .pswp__button--download) {
 	margin-right: 0.5rem;
 }
 
-.pswp :is(.pswp__button--close, .pswp__button--zoom) .pswp__icn {
+.pswp
+	:is(.pswp__button--close, .pswp__button--zoom, .pswp__button--download)
+	.pswp__icn {
 	@apply inset-0 m-auto size-6 text-white;
+}
+
+.pswp .pswp__download-snackbar {
+	position: absolute;
+	bottom: calc(
+		var(--safe-area-bottom) + var(--pswp-reply-composer-height, 0px) +
+			0.75rem
+	);
+	left: var(--safe-area-left);
+	right: var(--safe-area-right);
+	display: flex;
+	justify-content: center;
+	padding: 0 0.75rem;
+	z-index: 30;
+	pointer-events: none;
+}
+
+.pswp .pswp__download-snackbar[hidden] {
+	display: none;
+}
+
+.pswp .pswp__download-snackbar-inner {
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	max-width: 100%;
+	padding: 0.625rem 0.875rem;
+	border-radius: 1rem;
+	background: var(--primary);
+	color: var(--primary-foreground);
+	box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+	font-size: 0.8125rem;
+	font-weight: 600;
+	pointer-events: auto;
+}
+
+.pswp .pswp__download-snackbar-icon {
+	display: inline-flex;
+	flex-shrink: 0;
+}
+
+.pswp .pswp__download-snackbar-message {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pswp .pswp__download-snackbar-action {
+	flex-shrink: 0;
+	padding: 0.25rem 0.625rem;
+	border-radius: 9999px;
+	background: rgba(0, 0, 0, 0.14);
+	color: inherit;
+	font-size: 0.75rem;
+	font-weight: 700;
+	cursor: pointer;
+	border: none;
+}
+
+.pswp .pswp__download-snackbar-action[hidden] {
+	display: none;
 }
 
 .pswp--touch .pswp__button--arrow {

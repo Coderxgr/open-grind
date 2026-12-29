@@ -1,68 +1,55 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
-const disguise = vi.hoisted(() => ({ available: false }));
+const invokeMock = vi.hoisted(() =>
+	vi.fn().mockRejectedValue(new Error("stub")),
+);
 
-vi.mock("svelte-sonner", () => ({ toast }));
-vi.mock("#lib/platform/disguise.svelte.ts", () => ({
-	disguiseAvailable: () => disguise.available,
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: invokeMock,
+	Channel: class {
+		onmessage: ((value: unknown) => void) | null = null;
+	},
 }));
 
-import ToastUnimplemented from "#lib/components/feedback/ToastUnimplemented.svelte";
 import SecurityPage from "./+page.svelte";
 
 afterEach(() => {
 	cleanup();
-	toast.mockReset();
-	disguise.available = false;
+	invokeMock.mockClear();
 });
 
-describe("the Security settings", () => {
-	it("list the discreet app icon and the PIN under no headings", () => {
-		disguise.available = true;
+describe("the inline Privacy & Security settings screen", () => {
+	it("shows all F01–F05 controls inline without Discreet App Icon or Privacy Dashboard links", () => {
 		render(SecurityPage);
 
+		const headings = screen
+			.getAllByRole("heading", { level: 2 })
+			.map((h) => h.textContent.trim());
+		expect(headings).toEqual([
+			"Screenshot Protection",
+			"Recent Apps Privacy",
+			"Panic Mode",
+			"Private Notifications",
+			"App Lock",
+		]);
+
+		// Discreet App Icon and Privacy Dashboard moved to App Settings
+		expect(screen.queryAllByRole("link")).toEqual([]);
 		expect(
-			screen.getAllByRole("link").map((link) => link.textContent.trim()),
-		).toEqual(["Discreet App Icon", "PIN"]);
-		expect(screen.queryAllByRole("heading")).toEqual([]);
-	});
-
-	it("leave out the discreet app icon where the system can’t change the icon", () => {
-		render(SecurityPage);
-
+			screen.getByRole("listbox", { name: "Screenshot Protection" }),
+		).toBeTruthy();
 		expect(
-			screen.getAllByRole("link").map((link) => link.textContent.trim()),
-		).toEqual(["PIN"]);
-	});
-
-	it("say the PIN isn’t built yet and link issue 50 without navigating", async () => {
-		render(SecurityPage);
-
-		const followed = await fireEvent.click(
-			screen.getByRole("link", { name: "PIN" }),
-		);
-
-		expect(followed).toBe(false);
-		expect(toast).toHaveBeenCalledExactlyOnceWith(ToastUnimplemented, {
-			componentProps: {
-				message: "settings.app.pin.unimplemented",
-				issue: 50,
-			},
-		});
-	});
-
-	it("open the discreet app icon choices where the system can change the icon", () => {
-		disguise.available = true;
-		render(SecurityPage);
-
+			screen.getByRole("listbox", { name: "Private Notifications" }),
+		).toBeTruthy();
 		expect(
-			screen
-				.getByRole("link", { name: "Discreet App Icon" })
-				.getAttribute("href"),
-		).toBe("/settings/app/discreet-icon");
+			screen.getByRole("listbox", { name: "Auto-Lock Timeout" }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: /Hide app now/i }),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: /Set PIN/i })).toBeTruthy();
 	});
 });

@@ -8,6 +8,8 @@
 
 	import { onProfileLoad } from "#lib/api/users/profile-loads.ts";
 	import { getProfile, onProfileEdit } from "#lib/api/users/profiles.ts";
+	import { preferencesSnapshot } from "#lib/app-data/preferences.svelte.ts";
+	import { repairTabOrder } from "#lib/appearance/navigation.ts";
 	import { getOrCreateConversationsState } from "#lib/chat/conversations-context.svelte.ts";
 	import BrokenUserAvatar from "#lib/components/profile/BrokenUserAvatar.svelte";
 	import UserAvatar from "#lib/components/profile/UserAvatar.svelte";
@@ -34,7 +36,12 @@
 	}: { ourProfileId: number } & Pick<HTMLAttributes<HTMLElement>, symbol> =
 		$props();
 
-	const TABS = ["browse", "rightNow", "interest", "inbox", "me"] as const;
+	const prefs = $derived(preferencesSnapshot());
+	const navStyle = $derived(prefs.navBarStyle ?? "floating");
+	const showLabels = $derived(prefs.showNavLabels ?? true);
+	const orderedTabs = $derived(repairTabOrder(prefs.navTabOrder));
+	const mainTabs = $derived(orderedTabs.filter((id) => id !== "me"));
+	const meFirst = $derived(orderedTabs[0] === "me");
 
 	let compactTabs = $state(false);
 	const fitTabs = fitNavbarTabs({
@@ -131,10 +138,10 @@
 	);
 
 	const tabs = new RovingFocusState({
-		keys: () => TABS,
+		keys: () => orderedTabs,
 		orientation: "horizontal",
 		wrap: "loop",
-		restingKey: () => currentSection ?? TABS[0],
+		restingKey: () => currentSection ?? orderedTabs[0]!,
 	});
 
 	const labels = new TabLabelFitState({
@@ -166,7 +173,10 @@
 </script>
 
 {#snippet label(text: string)}
-	<span class="label" data-label={text}>
+	<span
+		class={{ label: showLabels, "sr-only": !showLabels }}
+		data-label={text}
+	>
 		<span data-slot="navbar-tab-label" class="max-w-full truncate"
 			>{text}</span
 		>
@@ -182,6 +192,7 @@
 <ProgressiveBlur
 	{...attachments}
 	data-slot="navbar"
+	data-nav-style={navStyle}
 	direction="bottomToTop"
 	tag="nav"
 	aria-label={t("shell.navBar.a11y.navigation")}
@@ -193,13 +204,17 @@
 	<div
 		role="toolbar"
 		aria-label={t("shell.navBar.a11y.sections")}
-		class="flex justify-center gap-2 px-1"
+		class={[
+			"flex justify-center gap-2 px-1",
+			{ "flex-row-reverse": meFirst },
+		]}
 		{@attach tabs.container}
 		{@attach fitTabs}
 	>
 		<div
 			data-slot="navbar-tabs"
 			data-compact={compactTabs ? "" : undefined}
+			data-show-labels={showLabels ? "true" : "false"}
 			class={[
 				tabsListVariants({ variant: "default" }),
 				"links min-w-0 [&>a>svg]:size-5!",
@@ -212,70 +227,87 @@
 				aria-hidden="true"
 				{@attach labels.gauge}>0</span
 			>
-			<a
-				href="/"
-				data-active={currentTab === "browse"}
-				aria-current={currentSection === "browse" ? "page" : undefined}
-				onclick={tabNavigation({ href: "/" })}
-				{@attach tabs.item("browse")}
-			>
-				<DotsNineIcon weight="fill" />
-				{@render label(t("shell.navBar.tabs.browse"))}
-			</a>
-			<a
-				href="/right-now"
-				data-active={currentTab === "rightNow"}
-				aria-current={currentSection === "rightNow"
-					? "page"
-					: undefined}
-				onclick={tabNavigation({ href: "/right-now" })}
-				{@attach tabs.item("rightNow")}
-			>
-				<SplashIcon weight="fill" />
-				{@render label(t("shell.navBar.tabs.rightNow"))}
-			</a>
-			<a
-				href="/interest"
-				data-active={currentTab === "interest"}
-				aria-current={currentSection === "interest"
-					? "page"
-					: undefined}
-				onclick={tabNavigation({
-					href: "/interest",
-					landsOn: "/interest/taps",
-				})}
-				{@attach tabs.item("interest")}
-			>
-				<FireIcon weight="fill" />
-				{@render label(t("common.sections.interest"))}
-				{#if hasUnseenTaps}
-					{@render dot(t("shell.navBar.a11y.newTaps"))}
+			{#each mainTabs as tabId (tabId)}
+				{#if tabId === "browse"}
+					<a
+						href="/"
+						data-tab-id="browse"
+						data-active={currentTab === "browse"}
+						aria-current={currentSection === "browse"
+							? "page"
+							: undefined}
+						onclick={tabNavigation({ href: "/" })}
+						{@attach tabs.item("browse")}
+					>
+						<DotsNineIcon weight="fill" />
+						{@render label(t("shell.navBar.tabs.browse"))}
+					</a>
+				{:else if tabId === "rightNow"}
+					<a
+						href="/right-now"
+						data-tab-id="rightNow"
+						data-active={currentTab === "rightNow"}
+						aria-current={currentSection === "rightNow"
+							? "page"
+							: undefined}
+						onclick={tabNavigation({ href: "/right-now" })}
+						{@attach tabs.item("rightNow")}
+					>
+						<SplashIcon weight="fill" />
+						{@render label(t("shell.navBar.tabs.rightNow"))}
+					</a>
+				{:else if tabId === "interest"}
+					<a
+						href="/interest"
+						data-tab-id="interest"
+						data-active={currentTab === "interest"}
+						aria-current={currentSection === "interest"
+							? "page"
+							: undefined}
+						onclick={tabNavigation({
+							href: "/interest",
+							landsOn: "/interest/taps",
+						})}
+						{@attach tabs.item("interest")}
+					>
+						<FireIcon weight="fill" />
+						{@render label(t("common.sections.interest"))}
+						{#if hasUnseenTaps}
+							{@render dot(t("shell.navBar.a11y.newTaps"))}
+						{/if}
+					</a>
+				{:else if tabId === "inbox"}
+					<a
+						href="/chat"
+						data-tab-id="inbox"
+						data-active={currentTab === "inbox"}
+						aria-current={currentSection === "inbox"
+							? "page"
+							: undefined}
+						onclick={tabNavigation({ href: "/chat" })}
+						{@attach tabs.item("inbox")}
+					>
+						<ChatCircleIcon weight="fill" />
+						{@render label(t("shell.navBar.tabs.inbox"))}
+						{#if hasUnread}
+							{@render dot(t("shell.navBar.a11y.unreadMessages"))}
+						{/if}
+					</a>
 				{/if}
-			</a>
-			<a
-				href="/chat"
-				data-active={currentTab === "inbox"}
-				aria-current={currentSection === "inbox" ? "page" : undefined}
-				onclick={tabNavigation({ href: "/chat" })}
-				{@attach tabs.item("inbox")}
-			>
-				<ChatCircleIcon weight="fill" />
-				{@render label(t("shell.navBar.tabs.inbox"))}
-				{#if hasUnread}
-					{@render dot(t("shell.navBar.a11y.unreadMessages"))}
-				{/if}
-			</a>
+			{/each}
 		</div>
 		<a
 			href="/settings"
 			data-slot="navbar-me"
+			data-tab-id="me"
 			aria-label={t("shell.navBar.a11y.me")}
 			aria-current={currentSection === "me" ? "page" : undefined}
 			onclick={tabNavigation({ href: "/settings" })}
 			class={[
 				"flex size-14 shrink-0 rounded-full border bg-muted p-1 transition-colors motion-reduce:transition-none",
 				{
-					"border-2 border-accent": currentTab === "me",
+					"border-2 border-primary ring-2 ring-primary/40":
+						currentTab === "me",
 					"border-border": currentTab !== "me",
 				},
 			]}

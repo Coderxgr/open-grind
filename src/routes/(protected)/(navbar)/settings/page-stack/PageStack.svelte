@@ -13,13 +13,18 @@
 	import { paneSurface } from "#lib/components/navigation/stack/surface.ts";
 	import { attachSystemBackGesture } from "#lib/platform/system-back-gesture.svelte.ts";
 	import { earlierPathnames, navigationPending } from "#lib/util/history.ts";
-	import { pushedFromChain } from "./hierarchy";
+	import { pushedFromChain, type TrailResolver } from "./hierarchy";
 	import { PageStackState } from "./page-stack-state.svelte";
 
 	let {
 		scope,
+		trail,
 		children,
-	}: { scope: string; children?: import("svelte").Snippet } = $props();
+	}: {
+		scope: string;
+		trail?: TrailResolver;
+		children?: import("svelte").Snippet;
+	} = $props();
 
 	let pane: HTMLElement | null = $state(null);
 	let dim: HTMLElement | null = $state(null);
@@ -41,9 +46,11 @@
 		livePane: () => pane,
 		reducedMotion: () => prefersReducedMotion.current,
 		scope: untrack(() => scope),
+		trail: untrack(() => trail),
 		pushedFrom: pushedFromChain({
 			pathname: location.pathname,
 			earlier: earlierPathnames(),
+			trail: untrack(() => trail),
 		}),
 		snapshots: screenSnapshots,
 		navigationPending: () => navigationPending({ owns: () => false }),

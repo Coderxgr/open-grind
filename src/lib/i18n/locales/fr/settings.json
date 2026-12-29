@@ -36,18 +36,6 @@
 		"signOut": {
 			"title": "Se déconnecter ?",
 			"description": "Voulez-vous vraiment vous déconnecter ? Vous pouvez vous connecter de nouveau à tout moment."
-		},
-		"socials": {
-			"website": "Site Web d’Open Grind",
-			"sourceCode": "Code source d’Open Grind",
-			"announcements": "Annonces d’Open Grind",
-			"discussion": "Discussion d’Open Grind",
-			"telegram": {
-				"title": "Le canal Telegram est semi-officiel",
-				"description": "Vous êtes sur le point d’accéder à un canal Telegram qui sert de miroir pratique au salon des annonces officielles hébergé sur Matrix.",
-				"openTelegram": "Ouvrir le canal Telegram",
-				"joinMatrix": "Rejoindre le salon Matrix officiel"
-			}
 		}
 	},
 	"account": {

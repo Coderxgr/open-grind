@@ -1,6 +1,6 @@
 [package]
 name = "open-grind"
-version = "0.1.0-rc.3-dev"
+version = "0.1.0-rc.2.1"
 description = "FLOSS Grindr client"
 authors = ["Open Grind Governance (https://opengrind.org/governance)"]
 homepage = "https://opengrind.org"
@@ -82,6 +82,7 @@ tracing = { version = "0.1", features = ["release_max_level_off"] }
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
+argon2 = "0.5"
 push-client = { path = "crates/push-client" }
 relay-protocol = { path = "crates/relay-protocol" }
 

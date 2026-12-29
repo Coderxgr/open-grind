@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { page } from "$app/state";
+	import ArchiveIcon from "phosphor-svelte/lib/ArchiveIcon";
 	import BellIcon from "phosphor-svelte/lib/BellIcon";
 	import BellSimpleSlashIcon from "phosphor-svelte/lib/BellSimpleSlashIcon";
 	import DotsThreeIcon from "phosphor-svelte/lib/DotsThreeIcon";
+	import LockSimpleIcon from "phosphor-svelte/lib/LockSimpleIcon";
+	import LockSimpleOpenIcon from "phosphor-svelte/lib/LockSimpleOpenIcon";
 	import PushPinIcon from "phosphor-svelte/lib/PushPinIcon";
 	import PushPinSlashIcon from "phosphor-svelte/lib/PushPinSlashIcon";
 	import TrashIcon from "phosphor-svelte/lib/TrashIcon";
 
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
+	import { archiveChatsStore } from "#lib/chat/phase02/archive.svelte.ts";
+	import { lockedChatsStore } from "#lib/chat/phase02/locked-chats.svelte.ts";
 	import FavoriteStar from "#lib/components/profile/FavoriteStar.svelte";
 	import ProfileItem from "#lib/components/profile/ProfileItem.svelte";
 	import ProfileRightNowIndicator from "#lib/components/profile/ProfileRightNowIndicator.svelte";
@@ -77,6 +82,27 @@
 			conversationIds: [conversationId],
 			muted: !conversation.data.muted,
 		});
+	}
+
+	const isArchived = $derived(archiveChatsStore.isArchived(conversationId));
+	const isLocked = $derived(lockedChatsStore.isLocked(conversationId));
+
+	function toggleArchived() {
+		if (isArchived) {
+			void archiveChatsStore.unarchive([conversationId]);
+		} else {
+			void archiveChatsStore.archive([conversationId]);
+		}
+	}
+
+	function toggleLocked() {
+		if (isLocked) {
+			void lockedChatsStore.unlockConversationPermanently({
+				conversationId,
+			});
+		} else {
+			void lockedChatsStore.lockConversation({ conversationId });
+		}
 	}
 
 	function toggleSelected() {
@@ -290,6 +316,21 @@
 					{:else}
 						<BellSimpleSlashIcon weight="fill" class="size-5" />
 						{t("chat.conversations.row.actions.mute")}
+					{/if}
+				</ContextMenu.Item>
+				<ContextMenu.Item onSelect={toggleArchived}>
+					<ArchiveIcon class="size-5" />
+					{isArchived
+						? t("chat.conversations.row.actions.unarchive")
+						: t("chat.conversations.row.actions.archive")}
+				</ContextMenu.Item>
+				<ContextMenu.Item onSelect={toggleLocked}>
+					{#if isLocked}
+						<LockSimpleOpenIcon class="size-5" />
+						{t("chat.conversations.row.actions.unlock")}
+					{:else}
+						<LockSimpleIcon class="size-5" />
+						{t("chat.conversations.row.actions.lock")}
 					{/if}
 				</ContextMenu.Item>
 				<ContextMenu.Separator />

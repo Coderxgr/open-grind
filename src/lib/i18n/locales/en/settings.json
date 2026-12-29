@@ -37,17 +37,19 @@
 			"title": "Sign out?",
 			"description": "Are you sure you want to sign out? You can sign back in at any time."
 		},
-		"socials": {
-			"website": "Open Grind website",
-			"sourceCode": "Open Grind source code",
-			"announcements": "Open Grind announcements",
-			"discussion": "Open Grind discussion",
-			"telegram": {
-				"title": "Telegram channel is semiofficial",
-				"description": "You’re about to visit a Telegram channel that operates as a convenient mirror of the official announcements room hosted on Matrix.",
-				"openTelegram": "Open Telegram channel",
-				"joinMatrix": "Join official Matrix room"
-			}
+		"title": "Settings",
+		"sections": {
+			"preferences": "PREFERENCES",
+			"developerMode": "DEVELOPER MODE"
+		},
+		"rows": {
+			"editProfile": "Edit Profile",
+			"accountSettings": "Account Settings",
+			"appSettings": "App Settings",
+			"appearance": "Theme & Appearance",
+			"security": "Privacy & Security",
+			"advanced": "Advanced",
+			"developerSettings": "Developer Settings"
 		}
 	},
 	"account": {
@@ -88,7 +90,23 @@
 		"sections": {
 			"display": "Display",
 			"privacy": "Privacy",
-			"security": "Security",
+			"security": "Privacy & Security",
+			"privacyDashboard": "Privacy Dashboard",
+			"screenshotProtection": "Screenshot Protection",
+			"recentAppsPrivacy": "Recent Apps Privacy",
+			"panicMode": "Panic Mode",
+			"privateNotifications": "Private Notifications",
+			"appLock": "App Lock",
+			"quickReplies": "Quick Replies",
+			"savedLocations": "Saved Locations",
+			"appearance": "Theme & Appearance",
+			"storage": "Storage Manager",
+			"downloads": "Download Manager",
+			"backup": "Backup & Restore",
+			"network": "Network Status",
+			"accounts": "Manage Accounts",
+			"developer": "Developer Settings",
+			"translation": "Translation",
 			"updates": "Updates"
 		},
 		"sectionDescriptions": {
@@ -101,9 +119,10 @@
 				"desktop": "Notification categories"
 			},
 			"privacy": "Message reads, profile views, GIPHY",
+			"translation": "Offline message translation, language packs",
 			"security": {
-				"iconAndName": "App icon & name, PIN",
-				"iconOnly": "App icon, PIN"
+				"iconAndName": "Privacy Dashboard, App Lock, screenshot protection",
+				"iconOnly": "Privacy Dashboard, App Lock, screen privacy"
 			}
 		},
 		"language": {
@@ -194,6 +213,191 @@
 			"unimplemented": "The PIN lock isn’t implemented yet. Follow the progress in {{issueLink}}."
 		},
 		"privacyPolicy": "Privacy policy"
+	},
+	"security": {
+		"status": {
+			"enabled": "Enabled",
+			"disabled": "Disabled",
+			"configured": "Configured",
+			"notSet": "Not Set",
+			"granted": "Allowed",
+			"denied": "Blocked",
+			"notApplicable": "Not Used",
+			"available": "Available",
+			"unavailable": "Unavailable",
+			"sensorMissing": "No Motion Sensor"
+		},
+		"dashboard": {
+			"title": "Privacy Dashboard",
+			"description": "View and manage your application privacy and security configuration.",
+			"sections": {
+				"protections": "Privacy & Security",
+				"appLock": "App Lock",
+				"permissions": "Android Permissions"
+			},
+			"items": {
+				"appLock": "App Lock",
+				"pin": "PIN Configuration",
+				"biometric": "Biometric Unlock",
+				"autoLockTimeout": "Auto-Lock Timeout",
+				"screenshotProtection": "Screenshot Protection",
+				"recentAppsPrivacy": "Recent Apps Privacy",
+				"panicMode": "Panic Mode",
+				"faceDownGesture": "Face-Down Gesture",
+				"privateNotifications": "Private Notifications",
+				"lockedChats": "Locked Chats"
+			},
+			"permissions": {
+				"notifications": "Notifications",
+				"microphone": "Microphone",
+				"camera": "Camera",
+				"location": "Location",
+				"photosMedia": "Photos & Media",
+				"openSystemSettings": "Open system settings"
+			}
+		},
+		"screenshotProtection": {
+			"title": "Screenshot Protection",
+			"description": "Prevent screenshots and screen recordings on selected application screens.",
+			"mandatoryNote": "App Lock, PIN entry, and Panic Mode screens remain protected in every mode. External cameras, rooted devices, and compromised operating systems can’t be blocked.",
+			"modes": {
+				"off": {
+					"title": "Off",
+					"description": "Allow screenshots and screen recordings on normal screens. App Lock and PIN screens stay protected."
+				},
+				"sensitive": {
+					"title": "Sensitive Screens Only",
+					"description": "Block screenshots on sign-in, PIN, App Lock, chats, albums, and private media viewers."
+				},
+				"all": {
+					"title": "All Screens",
+					"description": "Block screenshots and screen recordings across the entire application wherever Android supports it."
+				}
+			}
+		},
+		"recentAppsPrivacy": {
+			"title": "Recent Apps Privacy",
+			"description": "Hide application content from the Android Recent Apps preview.",
+			"noteAndroid13": "Uses Android 13+ independent Recent Apps privacy with a neutral cover when leaving the app.",
+			"noteLegacy": "On Android 12 and older, reliable Recent Apps hiding requires coupling with screenshot blocking (FLAG_SECURE)."
+		},
+		"panicMode": {
+			"title": "Panic Mode",
+			"description": "Quickly hide sensitive content and secure the application.",
+			"enable": {
+				"title": "Enable Panic Mode",
+				"description": "Allow quick concealment of open content and overlays without deleting any data."
+			},
+			"faceDown": {
+				"title": "Face-Down Gesture",
+				"description": "Activate Panic Mode when the phone is placed flat face down while the app is open.",
+				"unavailable": "This device doesn’t expose a compatible motion sensor."
+			},
+			"activate": {
+				"title": "Activate Panic Mode now",
+				"description": "Covers the screen, closes transient media overlays, locks the app if a PIN is set, and moves it to the background.",
+				"button": "Hide app now"
+			},
+			"pinNotice": "App Lock isn’t configured. Panic Mode still hides content and backgrounds the app, but persistent locking requires a PIN.",
+			"dataSafety": "Panic Mode never deletes chats, accounts, tokens, media, backups, or settings."
+		},
+		"privateNotifications": {
+			"title": "Private Notifications",
+			"description": "Control how much personal information appears in notifications.",
+			"lockNote": "While App Lock is active, notifications automatically use the strongest privacy policy.",
+			"modes": {
+				"full": {
+					"title": "Full Notifications",
+					"description": "Show sender name and message preview using standard notification style."
+				},
+				"hideContent": {
+					"title": "Hide Content",
+					"description": "Keep sender names where permitted, but hide message text, previews, and direct actions."
+				},
+				"private": {
+					"title": "Private Notifications",
+					"description": "Hide sender names, message content, avatars, conversation metadata, and direct actions."
+				}
+			},
+			"native": {
+				"hiddenMessage": "New message",
+				"hiddenTap": "New tap",
+				"genericBody": "You have a new message."
+			}
+		},
+		"appLock": {
+			"title": "App Lock",
+			"description": "Protect Open Grind with a separate local PIN and optional strong biometrics.",
+			"status": {
+				"locked": "App Locked",
+				"unlocked": "Unlocked",
+				"heading": "App Locked",
+				"subtitle": "Enter your PIN to continue to Open Grind.",
+				"noRecoveryNote": "This PIN is stored locally only with Argon2id and isn’t sent to any server. There is no backdoor recovery PIN."
+			},
+			"enable": {
+				"title": "Enable App Lock",
+				"description": "Require PIN or biometric authentication when returning to Open Grind."
+			},
+			"actions": {
+				"setPin": "Set PIN",
+				"changePin": "Change PIN",
+				"disable": "Disable App Lock",
+				"lockNow": "Lock now",
+				"unlock": "Unlock",
+				"useBiometric": "Use biometric unlock",
+				"clear": "Clear",
+				"backspace": "Delete digit",
+				"save": "Save PIN",
+				"confirmDisable": "Disable",
+				"cancel": "Cancel"
+			},
+			"fields": {
+				"currentPin": "Current PIN",
+				"newPin": "New PIN (6–12 digits)",
+				"confirmPin": "Confirm PIN",
+				"pinInput": "PIN"
+			},
+			"biometric": {
+				"title": "Biometric Unlock",
+				"description": "Use strong hardware-backed biometrics after enrolling an App PIN.",
+				"promptTitle": "Unlock Open Grind",
+				"promptSubtitle": "Confirm your identity to continue",
+				"enrollSubtitle": "Verify biometrics to enable Biometric Unlock",
+				"requiresPin": "Enroll an App PIN before enabling Biometric Unlock.",
+				"unavailable": "Strong biometric authentication isn’t available on this device.",
+				"noneEnrolled": "No biometrics are enrolled in Android settings."
+			},
+			"lockOnBackground": {
+				"title": "Lock When App Goes to Background",
+				"description": "Require authentication again after leaving Open Grind."
+			},
+			"timeout": {
+				"title": "Auto-Lock Timeout",
+				"description": "Choose how long Open Grind stays unlocked in the background.",
+				"options": {
+					"immediately": "Immediately",
+					"after30Seconds": "After 30 Seconds",
+					"after1Minute": "After 1 Minute",
+					"after5Minutes": "After 5 Minutes",
+					"after15Minutes": "After 15 Minutes",
+					"after30Minutes": "After 30 Minutes"
+				}
+			},
+			"errors": {
+				"invalidFormat": "Enter 6 to 12 numeric digits.",
+				"mismatch": "PIN confirmation doesn’t match.",
+				"wrongPin": "Incorrect PIN. Try again.",
+				"rateLimited": "Too many attempts. Try again in {{seconds}}s.",
+				"busy": "Another verification is already running.",
+				"corrupted": "Stored PIN record is unreadable.",
+				"storageUnavailable": "Secure storage isn’t available.",
+				"biometricFailed": "Biometric verification couldn’t be completed.",
+				"biometricInvalidated": "Biometrics changed. Re-enable Biometric Unlock with your PIN.",
+				"biometricLockout": "Biometric unlock is temporarily locked. Enter your PIN.",
+				"saveFailed": "Couldn’t update App Lock settings."
+			}
+		}
 	},
 	"notifications": {
 		"unsupported": "Notifications aren’t supported on this platform yet.",
@@ -386,6 +590,431 @@
 			"bannedTerms": "Couldn’t save — these terms aren’t allowed",
 			"bannedTermsField": "{{field}}: {{terms}}",
 			"bannedTermsEntries": "{{entries}}; {{entry}}"
+		}
+	},
+	"grid": {
+		"title": "Grid & Layout",
+		"profileColumns": {
+			"title": "Profile Grid Columns",
+			"description": "Choose how many profile cards appear per row on Browse.",
+			"two": "2",
+			"three": "3",
+			"four": "4",
+			"five": "5",
+			"auto": "Auto"
+		},
+		"cardDensity": {
+			"title": "Card Density",
+			"description": "Adjust spacing and padding on profile cards in Grid View.",
+			"comfortable": "Comfortable",
+			"compact": "Compact"
+		},
+		"albumColumns": {
+			"title": "Album Grid Columns",
+			"description": "Choose column count for album photo grids independently.",
+			"two": "2",
+			"three": "3"
+		},
+		"viewMode": {
+			"title": "Browse View Mode",
+			"description": "Switch between multi-column Grid View and Compact list view.",
+			"grid": "Grid View",
+			"compact": "Compact View"
+		}
+	},
+	"savedLocations": {
+		"title": "Saved Locations",
+		"description": "Save and reuse authorized Browse locations. Excluded from backups by default.",
+		"addCurrent": "Save current location",
+		"labelPlaceholder": "Home, Downtown…",
+		"save": "Save",
+		"cancel": "Cancel",
+		"select": "Use location",
+		"rename": "Rename",
+		"moveUp": "Move up",
+		"moveDown": "Move down",
+		"delete": "Delete",
+		"deleteTitle": "Delete saved location?",
+		"deleteDescription": "Only this saved entry is removed. Your active Browse location will not change.",
+		"empty": "No saved locations yet.",
+		"noCurrentLocation": "Choose a location on Browse first before saving it here.",
+		"backupNotice": "Saved locations are excluded from backups by default (places: false)."
+	},
+	"appearance": {
+		"title": "Theme & Appearance",
+		"description": "Customize themes, Material You dynamic colors, navigation bar, fonts, motion, and chat bubbles.",
+		"sections": {
+			"appearance": "APPEARANCE",
+			"personalization": "PERSONALIZATION"
+		},
+		"presets": {
+			"title": "Theme Presets",
+			"description": "Choose from 26 contrast-checked light, dark, AMOLED, colorful, and high-contrast themes.",
+			"filterAll": "All",
+			"filterDark": "Dark",
+			"filterLight": "Light",
+			"filterColorful": "Colorful",
+			"filterHighContrast": "High Contrast",
+			"active": "Active"
+		},
+		"customTheme": {
+			"title": "Custom Theme Builder",
+			"description": "Create up to 20 custom themes using validated #RRGGBB colors with live reversible preview.",
+			"namePlaceholder": "My Custom Theme",
+			"baseTheme": "Base Theme",
+			"primary": "Primary",
+			"secondary": "Secondary",
+			"accent": "Accent",
+			"background": "Background",
+			"card": "Card",
+			"foreground": "Text",
+			"mutedForeground": "Muted Text",
+			"border": "Border",
+			"preview": "Live Preview",
+			"cancelPreview": "Cancel Preview",
+			"save": "Save Theme",
+			"apply": "Apply",
+			"duplicate": "Duplicate",
+			"delete": "Delete",
+			"autoFix": "Auto-fix readable text",
+			"contrastWarning": "Warning: text contrast is below the recommended 4.5:1 ratio.",
+			"invalidHex": "Enter a valid #RRGGBB hex color."
+		},
+		"dynamicColors": {
+			"title": "Dynamic Colors (Material You)",
+			"description": "Adapt colors from official Android 12+ system palettes without accessing wallpaper images.",
+			"enable": "Enable Dynamic Colors",
+			"available": "Material You system palette available.",
+			"unavailable": "Requires Android 12 (API 31+) with supported system palette resources. Fallback theme stays active.",
+			"refresh": "Refresh palette"
+		},
+		"navigation": {
+			"title": "Navigation Bar",
+			"description": "Switch between Floating Pill and Docked styles, hide labels, and reorder all five tabs.",
+			"style": "Navigation Style",
+			"floating": "Floating Pill",
+			"docked": "Docked",
+			"showLabels": "Show Navigation Labels",
+			"tabOrder": "Tab Order",
+			"moveUp": "Move up",
+			"moveDown": "Move down",
+			"resetOrder": "Reset Default Order",
+			"tabs": {
+				"browse": "Browse",
+				"rightNow": "Right Now",
+				"interest": "Interest",
+				"inbox": "Inbox",
+				"me": "You"
+			}
+		},
+		"typography": {
+			"title": "Typography",
+			"description": "Pick a local bundled font family and scale preset. No remote fonts are downloaded.",
+			"family": "Font Family",
+			"size": "Font Size",
+			"small": "Small (90%)",
+			"default": "Default (100%)",
+			"large": "Large (115%)",
+			"xl": "XL (130%)",
+			"previewHeading": "Open Grind Typography Preview",
+			"previewBody": "Quick brown fox · नमस्ते · مرحبا · 你好 · こんにちは · 😊"
+		},
+		"animation": {
+			"title": "Animations",
+			"description": "Control motion timing across navigation, dialogs, and controls.",
+			"normal": "Normal",
+			"smooth": "Smooth",
+			"reduced": "Reduced",
+			"systemOverride": "Reduced motion is active because of your system accessibility settings."
+		},
+		"chatBubbles": {
+			"title": "Chat Appearance",
+			"description": "Customize bubble shape, background opacity (75–100%), and incoming/outgoing colors.",
+			"shape": "Bubble Shape",
+			"rounded": "Rounded",
+			"soft": "Soft",
+			"compact": "Compact",
+			"opacity": "Bubble Opacity",
+			"incoming": "Incoming Bubble Color",
+			"outgoing": "Outgoing Bubble Color",
+			"resetColor": "Theme default",
+			"resetAll": "Reset Chat Appearance",
+			"previewIn": "Hey! How are you?",
+			"previewOut": "Doing great! Testing the new bubble look."
+		}
+	},
+	"storageManager": {
+		"title": "Storage Manager",
+		"description": "Inspect bounded cache usage and safely clear disposable files without touching accounts, messages, or keys.",
+		"deviceStorage": "Device Storage",
+		"used": "Used",
+		"available": "Available",
+		"total": "Total",
+		"appCache": "Application Cache",
+		"tempFiles": "Temporary Files",
+		"appData": "Protected App Data",
+		"partialScan": "Partial scan (entry limit reached)",
+		"clearCache": "Clear Cache",
+		"clearTemp": "Clear Temp Files",
+		"clearConfirmTitle": "Clear disposable cache?",
+		"clearConfirmDescription": "Temporary files and cached images will be removed. Your accounts, messages, settings, downloads, backups, and App Lock credentials will not be deleted.",
+		"cancel": "Cancel",
+		"refresh": "Refresh",
+		"cleaned": "Removed {{files}} files and freed {{bytes}}.",
+		"cleanedDetailed": "Removed {{files}} files ({{bytes}} freed). Skipped active: {{active}}, symlinks: {{symlinks}}, failed: {{failed}}.",
+		"manageDownloads": "Manage Downloads",
+		"manageBackups": "Backup & Restore",
+		"networkStatus": "Network Status",
+		"unavailable": "Unavailable on this platform"
+	},
+	"developer": {
+		"appInfo": "APPLICATION INFORMATION",
+		"appName": "Application name",
+		"installedVersion": "Installed version",
+		"buildNumber": "Build number",
+		"buildType": "Build type",
+		"releaseChannel": "Release channel",
+		"unavailable": "Unavailable",
+		"buildTypeDebug": "Debug",
+		"buildTypeRelease": "Release",
+		"channelStable": "Stable",
+		"channelPrerelease": "Prerelease",
+		"channelDev": "Development",
+		"softwareUpdate": "SOFTWARE UPDATE",
+		"currentVersion": "Current version",
+		"latestVersion": "Latest available version",
+		"updateStatus": "Update status",
+		"lastChecked": "Last checked",
+		"neverChecked": "Not checked yet",
+		"cachedBadge": "Cached",
+		"liveBadge": "Live",
+		"checkForUpdates": "Check for updates",
+		"checking": "Checking for updates…",
+		"upToDate": "You are using the latest version of Open Grind.",
+		"updateAvailable": "Update available",
+		"releaseDate": "Release date",
+		"downloadSize": "Download size",
+		"downloadUpdate": "Download Update",
+		"downloading": "Downloading update…",
+		"cancelDownload": "Cancel",
+		"updateReady": "Download completed",
+		"installUpdate": "Install Update",
+		"offline": "Internet connection unavailable",
+		"checkFailed": "Couldn’t check for updates. Please try again.",
+		"unsupported": "Direct updates aren’t available for this build.",
+		"retry": "Retry",
+		"whatsNew": "WHAT’S NEW",
+		"noHighlights": "No highlights listed for this release.",
+		"releaseHistory": "RELEASE HISTORY",
+		"latestBadge": "Latest",
+		"installedBadge": "Installed",
+		"securityUpdates": "Security Updates",
+		"knownIssues": "Known Issues",
+		"openOfficialRelease": "Open Official Release",
+		"signingNotice": "This debug build uses a different signing key. Download official updates from git.opengrind.org.",
+		"sourceLabel": "Release source",
+		"sourceValue": "git.opengrind.org/open-grind/open-grind/releases",
+		"detailsFallback": "Details"
+	},
+	"translation": {
+		"engineStatus": "Offline Translation Engine",
+		"statusReady": "Ready",
+		"statusBlocked": "Engine required",
+		"privacyNote": "Messages are never sent to external translation services. All translation runs strictly on this device.",
+		"blockedReason": "No approved local ARM64 translation engine is currently bundled. Choose an approved offline engine (FLOSS CTranslate2/Argos or separate helper add-on) before downloading language packs.",
+		"enableOffline": "Enable offline translation",
+		"defaultTarget": "Default target language",
+		"autoDetect": "Automatic source detection",
+		"wifiOnlyModels": "Wi-Fi only model downloads",
+		"storageUsage": "Model storage usage",
+		"storageZero": "0 B",
+		"clearCache": "Clear translation cache",
+		"cacheCleared": "Translation cache cleared",
+		"installedPacks": "Installed Language Packs",
+		"noPacksInstalled": "No language packs installed yet.",
+		"availablePacks": "Available Languages (Pending Engine)",
+		"engineRequiredBadge": "Engine required"
+	},
+	"downloadManager": {
+		"title": "Download Manager",
+		"all": "All",
+		"active": "Active",
+		"queued": "Queued",
+		"connecting": "Connecting…",
+		"downloading": "Downloading",
+		"finalizing": "Finalizing…",
+		"retrying": "Retrying…",
+		"paused": "Interrupted",
+		"completed": "Completed",
+		"failed": "Failed",
+		"empty": "No downloads in this view.",
+		"concurrency": "Max Concurrent Downloads",
+		"wifiOnly": "Wi-Fi / Unmetered Only",
+		"autoRetry": "Auto-Retry Failed Downloads (max 3)",
+		"notifications": "Download Notifications",
+		"downloadLocation": "Download Location",
+		"downloadLocationValue": "Download/OpenGrind/Albums/",
+		"defaultFolder": "Default folder",
+		"chooseCustomFolder": "Choose custom folder",
+		"resetToDefault": "Reset to default",
+		"customFolderRevoked": "Folder access was revoked. Choose a folder again or reset to default.",
+		"customFolderUnavailable": "Selected folder is unavailable. Choose another folder or reset to default.",
+		"customFolderNote": "Changing the folder only affects future downloads. Existing files are not moved.",
+		"folderPickerFailed": "Couldn’t select that folder.",
+		"sharedStorageNote": "Files saved to the shared Downloads folder may remain accessible outside Open Grind after switching accounts or signing out.",
+		"remainingEta": "{{eta}} left",
+		"cancel": "Cancel",
+		"retry": "Retry",
+		"remove": "Remove",
+		"open": "Open",
+		"delete": "Delete",
+		"deleteTitle": "Delete downloaded file?",
+		"deleteDescription": "This removes the download record and tries to delete the exported file from Downloads.",
+		"clearHistory": "Clear Completed History",
+		"clearHistoryTitle": "Clear completed download history?",
+		"clearHistoryDescription": "This removes completed and cancelled entries from the list without deleting exported files.",
+		"openFailed": "Couldn’t open file on this device.",
+		"reopenAlbumToRetry": "Reopen the album or media viewer to retry this download.",
+		"completedAt": "Saved {{time}}",
+		"errorReasons": {
+			"authRequired": "Authentication required",
+			"accessExpired": "Media access expired — reopen to refresh",
+			"authForbidden": "Download permission unavailable",
+			"mediaNotFound": "Media is no longer available",
+			"timeout": "Connection timed out",
+			"stallTimeout": "Download stalled — no data received",
+			"networkUnavailable": "Network connection unavailable",
+			"networkError": "Network transfer interrupted",
+			"dnsError": "Unable to resolve media server",
+			"tlsError": "Secure connection failed",
+			"redirectRefused": "Download redirect blocked by security policy",
+			"missingMediaUrl": "Unable to resolve media address",
+			"unsupportedMediaSource": "Unsupported media source — reopen media to retry",
+			"unsupportedScheme": "Only secure HTTPS media addresses are supported",
+			"malformedMediaUrl": "Malformed media address",
+			"untrustedMediaHost": "Media host is not allowed by security policy",
+			"unexpectedContentType": "Server returned an unexpected response instead of media",
+			"fileIntegrityFailed": "Downloaded file failed media verification",
+			"invalidMediaUrl": "Unsupported or invalid media address",
+			"clientNotReady": "Account session not ready — try again",
+			"mediaTooLarge": "File exceeds maximum allowed size (512 MB)",
+			"emptyFile": "Server returned an empty file",
+			"incompleteDownload": "Incomplete file received",
+			"sizeMismatch": "File integrity verification failed",
+			"wifiRequired": "Waiting for Wi-Fi connection",
+			"insufficientStorage": "Insufficient storage space",
+			"mediastoreInsertFailed": "Unable to create destination file",
+			"mediastoreFinalizeFailed": "Could not finalize saved file",
+			"customFolderPermissionRevoked": "Custom folder permission was revoked — choose folder again or reset",
+			"customFolderUnavailable": "Custom folder is unavailable — choose another folder or reset",
+			"customFolderWriteFailed": "Unable to write file to the selected custom folder",
+			"storageWriteFailed": "Unable to write file to device storage",
+			"reopenAlbumToRetry": "Reopen the album or media viewer to retry",
+			"interrupted": "Download interrupted — reopen or retry",
+			"generic": "Download could not be completed"
+		}
+	},
+	"backupRestore": {
+		"title": "Backup & Restore",
+		"description": "Create password-encrypted backups (AES-256-GCM + PBKDF2-HMAC-SHA256, 310,000 iterations).",
+		"createTitle": "Create Encrypted Backup",
+		"restoreTitle": "Restore Backup",
+		"password": "Backup password (min 12 chars)",
+		"confirmPassword": "Confirm backup password",
+		"includePlaces": "Include Saved Locations (excluded by default)",
+		"exclusionsNote": "Passwords, tokens, App PIN, biometric keys, Locked Chats, and private messages are always excluded.",
+		"createButton": "Create & Export Backup",
+		"restoreButton": "Validate & Preview Backup",
+		"applyRestore": "Apply Restore",
+		"cancel": "Cancel",
+		"passwordMismatch": "Passwords do not match or are shorter than 12 characters.",
+		"encryptedSuccess": "Encrypted backup created.",
+		"decryptError": "Unable to restore this backup. The password may be incorrect or the file may be damaged.",
+		"legacyWarning": "Warning: unencrypted legacy v1 backup detected. Confirm explicitly before restoring.",
+		"previewReady": "Backup validated and ready to restore.",
+		"showPassword": "Show password",
+		"hidePassword": "Hide password",
+		"passwordStrengthWeak": "Use at least 12 characters with mixed words or symbols.",
+		"passwordStrengthGood": "Strong passphrase length.",
+		"formatInfo": "Format: v2 encrypted (.rgbackup.json) · Legacy v1 & GrindFlow filenames recognized",
+		"previewTitle": "Restore Preview",
+		"previewVersion": "Format Version",
+		"previewEncryption": "Encryption",
+		"previewEncryptedYes": "Encrypted (AES-256-GCM)",
+		"previewEncryptedNo": "Unencrypted (Legacy v1)",
+		"previewCreatedAt": "Created",
+		"previewCategories": "Restorable Categories",
+		"previewExclusions": "Protected (never overwritten): App Lock, PIN, biometrics, Locked Chats, accounts, tokens.",
+		"restoreSuccess": "Selected preferences restored.",
+		"restoreRollback": "Restore failed. Previous preferences were kept intact."
+	},
+	"networkStatus": {
+		"title": "Network Status",
+		"description": "Passive connectivity state and sanitized request diagnostics. Zero background polling or ping loops.",
+		"available": "Network Available",
+		"transport": "Transport",
+		"metered": "Metered Connection",
+		"validated": "Internet Validated",
+		"captivePortal": "Captive Portal",
+		"vpn": "VPN Active",
+		"lastUpdated": "Last Checked",
+		"lastSuccess": "Last Successful Request",
+		"rateLimit": "Rate Limit (429)",
+		"rateLimitNone": "None observed",
+		"previewDiagnostics": "Preview Diagnostics",
+		"hidePreview": "Hide Preview",
+		"recentEvents": "Recent Request Outcomes",
+		"emptyEvents": "No recorded network outcomes yet.",
+		"refresh": "Refresh Status",
+		"copyDiagnostics": "Copy Diagnostics",
+		"clearDiagnostics": "Clear Diagnostics",
+		"copied": "Sanitized diagnostics copied.",
+		"yes": "Yes",
+		"no": "No"
+	},
+	"accounts": {
+		"add": "Add",
+		"switch": "Switch",
+		"title": "Accounts",
+		"manage": "Manage",
+		"manageTitle": "Manage Accounts",
+		"addAnother": "Add another account",
+		"connectionNote": "Only the account in use is connected in Open Grind. Other accounts stay signed in but disconnected.",
+		"inUse": "In use",
+		"online": "Online",
+		"disconnected": "Disconnected",
+		"use": "Use",
+		"switching": "Switching account…",
+		"activeSection": "Active Account",
+		"otherSection": "Other Accounts",
+		"noOtherAccounts": "No other accounts added yet.",
+		"limitReached": "Maximum of 10 accounts reached. Remove an account to add another.",
+		"statusActive": "Active",
+		"statusDisconnected": "Disconnected",
+		"statusExpired": "Session expired",
+		"statusAuthRequired": "Authentication required",
+		"statusUnavailable": "Connection unavailable",
+		"reauthenticate": "Reauthenticate",
+		"remove": "Remove",
+		"removeTitle": "Remove account?",
+		"removeDescription": "Remove “{{name}}” from Open Grind on this device? This does not delete the account from Grindr.",
+		"signOutCurrent": "Sign out of current account",
+		"signOutAll": "Sign out of all accounts",
+		"signOutAllTitle": "Sign out of all accounts?",
+		"signOutAllDescription": "This disconnects every saved account and removes all local sessions from this device.",
+		"cancel": "Cancel",
+		"continue": "Continue",
+		"switchError": "Couldn’t switch account. Keeping your current account active.",
+		"authRequiredError": "This account’s session needs reauthentication.",
+		"addError": "Couldn’t open Add Account mode.",
+		"removeError": "Couldn’t remove account.",
+		"lastUsed": "Last used: {{time}}",
+		"providers": {
+			"email": "Email",
+			"google": "Google",
+			"facebook": "Facebook",
+			"apple": "Apple",
+			"unknown": "Account"
 		}
 	}
 }

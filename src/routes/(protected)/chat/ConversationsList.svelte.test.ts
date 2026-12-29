@@ -10,6 +10,7 @@ import type { Conversation } from "#lib/model/messaging/conversations.ts";
 
 const { fakeConversations } = vi.hoisted(() => ({
 	fakeConversations: {
+		ourProfileId: 12345,
 		entries: [] as Conversation[],
 		loading: false,
 		error: null,
@@ -21,6 +22,35 @@ const { fakeConversations } = vi.hoisted(() => ({
 		scrollY: 0,
 		drafts: null as Drafts | null,
 		noteListViewed: () => {},
+	},
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: (cmd: string) => {
+		if (cmd === "chat_archive_load") {
+			return Promise.resolve({
+				version: 1,
+				profileId: "12345",
+				conversationIds: [],
+			});
+		}
+		if (cmd === "chat_lock_status") {
+			return Promise.resolve({
+				hasLockedChats: false,
+				authorized: false,
+				conversationIds: null,
+				storageError: null,
+			});
+		}
+		if (cmd === "chat_quick_replies_load") {
+			return Promise.resolve({
+				version: 1,
+				profileId: "12345",
+				categories: [],
+				replies: [],
+			});
+		}
+		return Promise.resolve(null);
 	},
 }));
 

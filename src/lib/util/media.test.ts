@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { fromBase64 } from "#lib/util/base64.ts";
 import {
+	extractSourceHttpsUrl,
 	isProxiedMediaUrl,
+	profileFullHttpsUrl,
 	profileMediaUrl,
 	proxyMediaUrl,
 } from "#lib/util/media.ts";
@@ -121,4 +123,60 @@ describe("isProxiedMediaUrl", () => {
 			expect(isProxiedMediaUrl(new URL(url))).toBe(false);
 		},
 	);
+});
+
+describe("extractSourceHttpsUrl and profileFullHttpsUrl", () => {
+	it("round-trips android ogmedia image and video URLs preserving signed queries", () => {
+		convertFileSrcAs("android");
+		expect(extractSourceHttpsUrl(proxyMediaUrl(SIGNED))).toEqual({
+			url: SIGNED,
+			isVideo: false,
+		});
+		expect(
+			extractSourceHttpsUrl(proxyMediaUrl(SIGNED, { as: "video" })),
+		).toEqual({
+			url: SIGNED,
+			isVideo: true,
+		});
+		// Tauri Android production scheme uses https://ogmedia.localhost/...
+		const httpsAndroidImage = proxyMediaUrl(SIGNED).replace(
+			"http://",
+			"https://",
+		);
+		const httpsAndroidVideo = proxyMediaUrl(SIGNED, {
+			as: "video",
+		}).replace("http://", "https://");
+		expect(extractSourceHttpsUrl(httpsAndroidImage)).toEqual({
+			url: SIGNED,
+			isVideo: false,
+		});
+		expect(extractSourceHttpsUrl(httpsAndroidVideo)).toEqual({
+			url: SIGNED,
+			isVideo: true,
+		});
+	});
+
+	it("rejects display-only, relative, non-HTTPS, and malformed references", () => {
+		convertFileSrcAs("android");
+		for (const bad of [
+			null,
+			undefined,
+			"",
+			"   ",
+			"blob:http://localhost/123",
+			"data:image/png;base64,AAAA",
+			"/relative/path.jpg",
+			"http://cdns.grindr.com/photo.jpg",
+			"https:///no-host",
+			"https://cdns.grindr.com/bad\u0000path",
+		]) {
+			expect(extractSourceHttpsUrl(bad)).toBeNull();
+		}
+	});
+
+	it("builds canonical full profile photo HTTPS URL from media hash", () => {
+		expect(profileFullHttpsUrl("a".repeat(40))).toBe(
+			`https://cdns.grindr.com/images/profile/1024x1024/${"a".repeat(40)}`,
+		);
+	});
 });

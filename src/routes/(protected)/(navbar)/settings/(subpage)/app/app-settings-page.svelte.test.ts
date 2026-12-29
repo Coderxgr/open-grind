@@ -42,31 +42,35 @@ const DISTRIBUTION_PACKAGE = {
 } satisfies Capability;
 const SUBSCREENS = [
 	{ name: "Language English", href: "/settings/app/language" },
-	{ name: "Display", href: "/settings/app/display" },
-	{ name: "Notifications", href: "/settings/app/notifications" },
 	{ name: "Privacy", href: "/settings/app/privacy" },
-	{ name: "Security", href: "/settings/app/security" },
+	{ name: "Privacy Dashboard", href: "/settings/app/security/dashboard" },
 ];
-const SUBSCREENS_WITHOUT_NOTIFICATIONS = SUBSCREENS.filter(
-	({ name }) => name !== "Notifications",
-);
+const DISCREET_ICON = {
+	name: "Discreet App Icon",
+	href: "/settings/app/discreet-icon",
+};
 const UPDATES = { name: "Updates", href: "/settings/app/updates" };
 const ABOUT = [
 	{ name: "Privacy policy", href: PRIVACY_POLICY },
 	{ name: "Credits & Licenses", href: "/settings/app/credits" },
 ];
+const RELOCATED_HREFS = [
+	"/settings/app/display",
+	"/settings/app/notifications",
+	"/settings/app/translation",
+	"/settings/app/security",
+];
 
 const fake = updateApiFake();
-const { capabilityApi, linkOpener, helperApi, iosDelivery } = vi.hoisted(
-	() => ({
-		capabilityApi: {
-			getUpdateCapability: vi.fn<() => Promise<Capability>>(),
-		},
-		linkOpener: { openExternalLink: vi.fn() },
-		helperApi: { helperState: vi.fn<() => Promise<string>>() },
-		iosDelivery: { deliversDirectlyOnIos: vi.fn<() => boolean>() },
-	}),
-);
+const { capabilityApi, linkOpener, disguise } = vi.hoisted(() => ({
+	capabilityApi: { getUpdateCapability: vi.fn<() => Promise<Capability>>() },
+	linkOpener: { openExternalLink: vi.fn() },
+	disguise: { available: false },
+}));
+
+vi.mock("#lib/platform/disguise.svelte.ts", () => ({
+	disguiseAvailable: () => disguise.available,
+}));
 
 vi.mock("#lib/updates/index.ts", async () => ({
 	...(await import("#lib/updates/types.ts")),
@@ -75,16 +79,6 @@ vi.mock("#lib/updates/index.ts", async () => ({
 	...capabilityApi,
 }));
 vi.mock("#lib/platform/link-opener.ts", () => linkOpener);
-vi.mock("#lib/push/helper.ts", async (importOriginal) => ({
-	...(await importOriginal<typeof import("#lib/push/helper.ts")>()),
-	...helperApi,
-}));
-vi.mock("#lib/push/ios-delivery.svelte.ts", async (importOriginal) => ({
-	...(await importOriginal<
-		typeof import("#lib/push/ios-delivery.svelte.ts")
-	>()),
-	...iosDelivery,
-}));
 
 let testing: typeof import("@testing-library/svelte");
 
@@ -156,8 +150,7 @@ beforeEach(() => {
 	vi.resetModules();
 	vi.clearAllMocks();
 	fake.reset();
-	helperApi.helperState.mockResolvedValue("notApplicable");
-	iosDelivery.deliversDirectlyOnIos.mockReturnValue(false);
+	disguise.available = false;
 });
 
 afterEach(() => {
@@ -165,11 +158,17 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-describe("the app settings menu", () => {
-	it("lists Language, the subscreens, then the privacy policy and the credits, under no headings", async () => {
+describe("the cleaned app settings menu", () => {
+	it("omits Display, Notifications, Translation, and Privacy & Security after relocation", async () => {
 		const screen = await opened({ capability: FDROID_BUILD });
 
 		expect(rows()).toEqual([...SUBSCREENS, UPDATES, ...ABOUT]);
+		for (const href of RELOCATED_HREFS) {
+			expect(
+				rows().some((row) => row.href === href),
+				`${href} should be relocated out of App Settings`,
+			).toBe(false);
+		}
 		expect(screen.queryAllByRole("heading")).toEqual([]);
 	}, 60_000);
 
@@ -177,13 +176,13 @@ describe("the app settings menu", () => {
 		{ capability: FDROID_BUILD, updates: ["Updates"] },
 		{ capability: FOREIGN_SIGNER, updates: [] },
 	])(
-		"sets Language, the subscreens and the about rows apart, with $updates.length Updates rows",
+		"sets Language, the remaining subscreens, and the about rows apart, with $updates.length Updates rows",
 		async ({ capability, updates }) => {
 			await opened({ capability });
 
 			expect(groups()).toEqual([
 				["Language English"],
-				[...SUBSCREENS.slice(1).map(({ name }) => name), ...updates],
+				["Privacy", "Privacy Dashboard", ...updates],
 				ABOUT.map(({ name }) => name),
 			]);
 		},
@@ -260,93 +259,18 @@ describe("the app settings menu", () => {
 		);
 	}, 60_000);
 
-	it.each([
-		{
-			platform: "android",
-			display: "Units, blur level, haptics",
-			notifications: "Push notifications, categories",
-			security: "App icon & name, PIN",
-		},
-		{
-			platform: "macos",
-			display: "Units, blur level, haptics",
-			notifications: "Notification categories",
-			security: "App icon & name, PIN",
-		},
-		{
-			platform: "windows",
-			display: "Units, blur level",
-			notifications: "Notification categories",
-			security: "App icon & name, PIN",
-		},
-		{
-			platform: "linux",
-			display: "Units, blur level",
-			notifications: "Notification categories",
-			security: "App icon & name, PIN",
-		},
-	] as const)(
-		"describes Display, Notifications, Privacy and Security on $platform",
-		async ({ platform, display, notifications, security }) => {
-			const screen = await opened({
-				capability: FOREIGN_SIGNER,
-				platform,
-			});
-			const expected = {
-				Display: display,
-				Notifications: notifications,
-				Privacy: "Message reads, profile views, GIPHY",
-				Security: security,
-			};
+	it("keeps Privacy row description intact", async () => {
+		const screen = await opened({ capability: FOREIGN_SIGNER });
 
-			expect(descriptions()).toEqual(expected);
-			for (const [name, description] of Object.entries(expected)) {
-				expect(
-					screen.getByRole("link", { name, description }),
-				).toBeTruthy();
-			}
-		},
-		60_000,
-	);
-
-	it("leaves out the Notifications row on iOS, where notifications aren’t supported", async () => {
-		const screen = await opened({
-			capability: FOREIGN_SIGNER,
-			platform: "ios",
-		});
-
-		expect(rows()).toEqual([...SUBSCREENS_WITHOUT_NOTIFICATIONS, ...ABOUT]);
 		expect(descriptions()).toEqual({
-			Display: "Units, blur level, haptics",
 			Privacy: "Message reads, profile views, GIPHY",
-			Security: "App icon, PIN",
 		});
 		expect(
 			screen.getByRole("link", {
-				name: "Security",
-				description: "App icon, PIN",
+				name: "Privacy",
+				description: "Message reads, profile views, GIPHY",
 			}),
 		).toBeTruthy();
-	}, 60_000);
-
-	it("shows the Notifications row on a self-signed iOS build that offers Fast Mode through the helper", async () => {
-		helperApi.helperState.mockResolvedValue("off");
-		await opened({ capability: FOREIGN_SIGNER, platform: "ios" });
-
-		await vi.waitFor(() => {
-			expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
-		});
-		expect(descriptions()).toMatchObject({ Notifications: "Fast Mode" });
-	}, 60_000);
-
-	it("shows the Notifications row on an iOS build that receives pushes itself", async () => {
-		iosDelivery.deliversDirectlyOnIos.mockReturnValue(true);
-		await opened({ capability: FOREIGN_SIGNER, platform: "ios" });
-
-		expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
-		expect(descriptions()).toMatchObject({
-			Notifications: "Push notifications, categories",
-		});
 	}, 60_000);
 
 	it("follows the active locale", async () => {
@@ -370,7 +294,7 @@ describe("the app settings menu", () => {
 		const described = document.querySelectorAll(
 			'[data-slot="item-description"]',
 		);
-		expect(described).toHaveLength(4);
+		expect(described).toHaveLength(1);
 		for (const description of described) {
 			expect(description.textContent.trim()).toMatch(PSEUDO_MESSAGE);
 		}
@@ -391,7 +315,14 @@ describe("the app settings menu on iOS", () => {
 			platform: "ios",
 		});
 
-		expect(rows()).toEqual([...SUBSCREENS_WITHOUT_NOTIFICATIONS, ...ABOUT]);
+		expect(rows()).toEqual([...SUBSCREENS, ...ABOUT]);
 		expect(screen.queryByRole("link", { name: "Updates" })).toBeNull();
+	}, 60_000);
+
+	it("shows Discreet App Icon when the platform supports icon changes", async () => {
+		disguise.available = true;
+		await opened({ capability: FOREIGN_SIGNER, platform: "android" });
+
+		expect(rows()).toEqual([...SUBSCREENS, DISCREET_ICON, ...ABOUT]);
 	}, 60_000);
 });

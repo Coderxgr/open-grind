@@ -36,18 +36,6 @@
 		"signOut": {
 			"title": "Выйти?",
 			"description": "Вы уверены, что хотите выйти из аккаунта? Вы сможете войти снова в любое время."
-		},
-		"socials": {
-			"website": "Веб-сайт Open Grind",
-			"sourceCode": "Исходный код Open Grind",
-			"announcements": "Объявления Open Grind",
-			"discussion": "Обсуждение Open Grind",
-			"telegram": {
-				"title": "Telegram канал полуофициальный",
-				"description": "Вы собираетесь перейти в Telegram канал, который работает как зеркало официального канала с объявлениями в Matrix для удобства.",
-				"openTelegram": "Открыть Telegram канал",
-				"joinMatrix": "Присоединиться к официальному каналу Matrix"
-			}
 		}
 	},
 	"account": {

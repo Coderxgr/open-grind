@@ -3,7 +3,8 @@
 	import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
 
 	import "../layout.css";
-	import { beforeNavigate } from "$app/navigation";
+	import { beforeNavigate, goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import IconContext from "phosphor-svelte/lib/IconContext";
 	import { onMount, untrack } from "svelte";
 	import { Toaster } from "svelte-sonner";
@@ -16,6 +17,7 @@
 		preferencesLoaded,
 		preferencesSnapshot,
 	} from "#lib/app-data/preferences.svelte.ts";
+	import { appearanceState } from "#lib/appearance/state.svelte.ts";
 	import { abortBackdropBlurTrialGesture } from "#lib/blur/calibration/trial.svelte.ts";
 	import { hydrateBackdropCompositing } from "#lib/blur/compositing.svelte.ts";
 	import { applyBackdropBlurQuality } from "#lib/blur/quality.svelte.ts";
@@ -40,6 +42,14 @@
 	import { watchHelperNotices } from "#lib/push/helper-notices.ts";
 	import { reconcileNotifications } from "#lib/push/notifications.svelte.ts";
 	import { startPushWatch } from "#lib/push/watch.ts";
+	import AppLockScreen from "#lib/security/AppLockScreen.svelte";
+	import {
+		isAppLocked,
+		onPanicActivated,
+		onSecurityUnlocked,
+		startSecurityWatch,
+		syncRouteSecurity,
+	} from "#lib/security/security.svelte.ts";
 	import { startAddonUpdateWatch } from "#lib/updates/addon.svelte.ts";
 	import { updatesSelfManaged } from "#lib/updates/capability.svelte.ts";
 	import { startUpdateWatch } from "#lib/updates/updates-manager.ts";
@@ -70,6 +80,22 @@
 		const hiddenAccountWatch = startHiddenAccountWatch();
 		installSystemBack();
 		installScreenReaderWatch();
+		void startSecurityWatch();
+		const releaseUnlockNav = onSecurityUnlocked((pendingRoute) => {
+			if (pendingRoute) {
+				void goto(pendingRoute).catch((error: unknown) => {
+					console.error("Failed to open queued route", error);
+				});
+			}
+		});
+		const releasePanic = onPanicActivated(() => {
+			document.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "escape".replace(/^e/, "E"),
+					bubbles: true,
+				}),
+			);
+		});
 		void hydratePreferences().catch((error: unknown) => {
 			console.error("Failed to hydrate preferences", error);
 		});
@@ -87,6 +113,8 @@
 			releasePageScrollKeys();
 			releaseTextSize();
 			releaseHelperNotices();
+			releaseUnlockNav();
+			releasePanic();
 			void hiddenAccountWatch.then((stop) => stop());
 		};
 	});
@@ -126,7 +154,18 @@
 	});
 
 	$effect(() => {
+		if (preferencesSnapshot().dynamicColorsEnabled) {
+			untrack(() => appearanceState.ensureDynamicColorsLoaded());
+		}
+		appearanceState.applyCurrent();
+	});
+
+	$effect(() => {
 		applySoftKeyboardLayout();
+	});
+
+	$effect(() => {
+		void syncRouteSecurity(page.url.pathname);
 	});
 
 	$effect(() => {
@@ -214,11 +253,15 @@
 			closeButtonAriaLabel={t("shell.toaster.a11y.close")}
 		/>
 	</div>
-	{@render children?.()}
-	<RequestBlockedAlert />
-	<SessionErrorAlert />
-	<AccountStatusAlert />
-	<CopyErrorConfirmAlert />
-	<GoogleHandoffConfirmAlert />
-	<EntitlementBypassAlert />
+	{#if isAppLocked()}
+		<AppLockScreen />
+	{:else}
+		{@render children?.()}
+		<RequestBlockedAlert />
+		<SessionErrorAlert />
+		<AccountStatusAlert />
+		<CopyErrorConfirmAlert />
+		<GoogleHandoffConfirmAlert />
+		<EntitlementBypassAlert />
+	{/if}
 </IconContext>

@@ -2,6 +2,17 @@ import { decode, encode } from "@msgpack/msgpack";
 import { toast } from "svelte-sonner";
 import z from "zod";
 
+import {
+	CANONICAL_NAV_TABS,
+	type NavTabId,
+	repairTabOrder,
+} from "#lib/appearance/navigation.ts";
+import {
+	customThemeSchema,
+	DEFAULT_THEME_ID,
+	hexColorSchema,
+	MAX_CUSTOM_THEMES,
+} from "#lib/appearance/themes.ts";
 import { backdropBlurCalibrationSchema } from "#lib/blur/calibration/decide.ts";
 import { backdropBlurQualitySchema } from "#lib/blur/quality.ts";
 import { getRegionalSettings, t } from "#lib/i18n/index.ts";
@@ -19,7 +30,39 @@ import {
 import { unitSystemFor, unitSystemSchema } from "#lib/util/units.ts";
 import { existsAppDataFile, readAppDataFile, writeAppDataFileAtomic } from ".";
 
+export const profileGridColumnsSchema = z.enum(["2", "3", "4", "5", "auto"]);
+export type ProfileGridColumns = z.infer<typeof profileGridColumnsSchema>;
+
+export const cardDensitySchema = z.enum(["comfortable", "compact"]);
+export type CardDensity = z.infer<typeof cardDensitySchema>;
+
+export const albumGridColumnsSchema = z.enum(["2", "3"]);
+export type AlbumGridColumns = z.infer<typeof albumGridColumnsSchema>;
+
+export const browseViewModeSchema = z.enum(["grid", "compact"]);
+export type BrowseViewMode = z.infer<typeof browseViewModeSchema>;
+
+export const themeSourceSchema = z.enum(["preset", "dynamic", "custom"]);
+export const navBarStyleSchema = z.enum(["floating", "docked"]);
+export const fontFamilySchema = z.enum([
+	"ibm-plex-sans",
+	"system",
+	"serif",
+	"mono",
+]);
+export const fontSizePresetSchema = z.enum(["small", "default", "large", "xl"]);
+export const animationModeSchema = z.enum(["normal", "smooth", "reduced"]);
+export const chatBubbleShapeSchema = z.enum(["rounded", "soft", "compact"]);
+
+const navTabOrderSchema = z
+	.unknown()
+	.transform((raw): NavTabId[] => repairTabOrder(raw))
+	.default([...CANONICAL_NAV_TABS]);
+
 const preferencesSchema = z.object({
+	activeCustomThemeId: z.string().nullable().default(null).catch(null),
+	albumGridColumns: albumGridColumnsSchema.default("3").catch("3"),
+	animationMode: animationModeSchema.default("normal").catch("normal"),
 	autoUpdateLocation: z.boolean().default(false),
 	backdropBlurCalibration: backdropBlurCalibrationSchema
 		.nullable()
@@ -29,20 +72,42 @@ const preferencesSchema = z.object({
 		.nullable()
 		.default(null)
 		.catch(null),
+	browseViewMode: browseViewModeSchema.default("grid").catch("grid"),
+	cardDensity: cardDensitySchema.default("comfortable").catch("comfortable"),
+	chatBubbleCustomIn: hexColorSchema.nullable().default(null).catch(null),
+	chatBubbleCustomOut: hexColorSchema.nullable().default(null).catch(null),
+	chatBubbleOpacity: z.number().finite().min(0.75).max(1).default(1).catch(1),
+	chatBubbleShape: chatBubbleShapeSchema.default("soft").catch("soft"),
+	customThemes: z
+		.array(customThemeSchema)
+		.max(MAX_CUSTOM_THEMES)
+		.default([])
+		.catch([]),
+	dynamicColorsEnabled: z.boolean().default(false),
+	fontFamily: fontFamilySchema
+		.default("ibm-plex-sans")
+		.catch("ibm-plex-sans"),
+	fontSizePreset: fontSizePresetSchema.default("default").catch("default"),
 	geohash: geohashSchema.nullable().default(null),
 	giphyConsent: z.boolean().default(false),
 	hapticFeedback: z.boolean().default(true),
 	language: languageTagSchema.nullable().default(null).catch(null),
 	languageSync: languageSyncSchema.nullable().default(null).catch(null),
+	navBarStyle: navBarStyleSchema.default("floating").catch("floating"),
+	navTabOrder: navTabOrderSchema,
 	onboardingComplete: z.boolean().default(false),
+	profileGridColumns: profileGridColumnsSchema.default("auto").catch("auto"),
 	gridSearchFilters: gridSearchFiltersSchema.optional(),
 	notificationsEnabled: z.boolean().default(false),
 	revealMessageRead: z.boolean().default(false),
 	revealProfileViews: z.boolean().default(false),
 	rightNowFeedFilters: rightNowFeedFiltersSchema.optional(),
 	showMatureContent: z.boolean().default(false),
+	showNavLabels: z.boolean().default(true),
 	stayOnline: z.boolean().default(true),
 	systemUnitsPending: z.boolean().default(false),
+	themePresetId: z.string().default(DEFAULT_THEME_ID).catch(DEFAULT_THEME_ID),
+	themeSource: themeSourceSchema.default("preset").catch("preset"),
 	units: unitSystemSchema.default("metric"),
 });
 
@@ -197,6 +262,7 @@ async function resetToDefaults(): Promise<void> {
 
 const accountPreferenceKeys = [
 	"autoUpdateLocation",
+	"browseViewMode",
 	"geohash",
 	"gridSearchFilters",
 	"notificationsEnabled",

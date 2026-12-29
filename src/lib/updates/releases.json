@@ -1,0 +1,36 @@
+[
+	{
+		"versionName": "0.1.0-rc.3-dev",
+		"versionCode": 13000,
+		"releaseDate": null,
+		"channel": "dev",
+		"whatsNew": [
+			"Privacy & Security suite: Screenshot Protection, Recent Apps Privacy, Panic Mode, Private Notifications, App Lock, and Privacy Dashboard.",
+			"Chat & Inbox enhancements: Archive Chats, Locked Chats, local Message Translation scaffold, In-Chat Search, Quick Replies, and Multi-Select.",
+			"Browse & Profile enhancements: Advanced Grid Settings, Saved Filter Presets, Favorite Folders, Quick Profile Actions, Profile Comparison, and Compact Profile View.",
+			"Location Switcher and Saved Places management.",
+			"Multi-Account Management and profile switching.",
+			"Saved Phrases bar above the chat composer.",
+			"Album viewer download button with Download Manager queue.",
+			"Appearance presets, Custom Theme Builder, Dynamic Colors, Custom Navigation Bar, Font Settings, Animation Settings, and Custom Chat Bubbles.",
+			"Redesigned Settings screen with dedicated Developer Settings."
+		],
+		"bugFixes": [
+			"Fixed App Lock unlock freeze when resuming from Recent Apps and stabilized biometric prompt lifecycle on Android.",
+			"Fixed internal Settings navigation links opening externally instead of routing in-app.",
+			"Removed stray \"ze\" text from the Manage Accounts screen.",
+			"Reduced Android debug APK size by stripping native debug symbols during packaging."
+		],
+		"improvements": [
+			"Security and privacy: kept signed media URLs out of persistent download manifests and preserved App Lock precedence.",
+			"Performance: switched face-down panic sensor to faster accelerometer sampling with cooldown intact.",
+			"Storage: removed orphaned incremental ZIP bytes from debug APK packaging."
+		],
+		"securityUpdates": [
+			"Official updates verified over HTTPS from git.opengrind.org with cryptographic signature checks."
+		],
+		"knownIssues": [
+			"FCM helper addon requires matching signing certificates on debug builds."
+		]
+	}
+]

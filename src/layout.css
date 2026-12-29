@@ -443,6 +443,38 @@ textarea,
 			}
 		}
 	}
+
+	/* Phase 03 F13: Deterministic explicit column & density overrides.
+	   Static attribute selectors avoid dynamic Tailwind class purging in
+	   optimized production/Android builds and beat @container specificity. */
+	.photo-grid[data-density="comfortable"] {
+		gap: 4px;
+		--grid-card-pad: 6px;
+		--grid-card-font: 0.75rem;
+	}
+	.photo-grid[data-density="compact"] {
+		gap: 2px;
+		--grid-card-pad: 2px;
+		--grid-card-font: 0.6875rem;
+	}
+	.photo-grid[data-columns="2"] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.photo-grid[data-columns="3"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.photo-grid[data-columns="4"] {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.photo-grid[data-columns="5"] {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+	[data-slot="media-slot-grid"][data-album-columns="2"] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	[data-slot="media-slot-grid"][data-album-columns="3"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
 }
 
 /* Safe-area / inset layout vocabulary — see --nav-height / --screen-* tokens above */
@@ -1241,4 +1273,84 @@ textarea,
 	:root:root .menu-scrim::backdrop {
 		background-color: rgba(0, 0, 0, 0.62);
 	}
+}
+
+/* Phase 04: Typography, Motion, Navigation Style, and Chat Bubble tokens */
+:root {
+	--app-font-scale: 1;
+	--motion-fast: 140ms;
+	--motion-standard: 220ms;
+	--motion-slow: 320ms;
+	--motion-easing: cubic-bezier(0.2, 0, 0, 1);
+	--chat-bubble-radius: 14px;
+	--chat-bubble-opacity: 1;
+	--chat-bubble-in-fg: #000000;
+	--chat-bubble-out-fg: #000000;
+}
+
+:root[data-font-family="ibm-plex-sans"] {
+	--font-sans:
+		"IBM Plex Sans Variable", system-ui, "Noto Sans Devanagari",
+		"Noto Sans Arabic", "Noto Sans CJK SC", sans-serif;
+	--font-heading: var(--font-sans);
+}
+:root[data-font-family="system"] {
+	--font-sans:
+		system-ui, -apple-system, Roboto, "Noto Sans Devanagari",
+		"Noto Sans Arabic", "Noto Sans CJK SC", sans-serif;
+	--font-heading: var(--font-sans);
+}
+:root[data-font-family="serif"] {
+	--font-sans:
+		Georgia, "Noto Serif", "Noto Serif Devanagari", "Noto Naskh Arabic",
+		serif;
+	--font-heading: var(--font-sans);
+}
+:root[data-font-family="mono"] {
+	--font-sans:
+		ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+		monospace;
+	--font-heading: var(--font-sans);
+}
+
+:root[data-animation-mode="smooth"] {
+	--motion-fast: 180ms;
+	--motion-standard: 280ms;
+	--motion-slow: 420ms;
+	--motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-animation-mode="reduced"] {
+	--motion-fast: 0ms;
+	--motion-standard: 0ms;
+	--motion-slow: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--motion-fast: 0ms;
+		--motion-standard: 0ms;
+		--motion-slow: 0ms;
+	}
+}
+:root[data-animation-mode="reduced"] *,
+:root[data-animation-mode="reduced"] *::before,
+:root[data-animation-mode="reduced"] *::after {
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	scroll-behavior: auto !important;
+}
+
+[data-slot="navbar"][data-nav-style="docked"] {
+	padding-bottom: var(--safe-area-bottom);
+	padding-top: 0.25rem;
+	background-color: var(--card);
+	border-top: 1px solid var(--border);
+}
+[data-slot="navbar"][data-nav-style="docked"] [data-slot="navbar-tabs"] {
+	border-radius: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	backdrop-filter: none;
+	flex: 1 1 auto;
 }

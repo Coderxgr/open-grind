@@ -20,6 +20,9 @@
 	<string name="push_body_video">Sent you a video</string>
 	<string name="push_channel_messages">New messages</string>
 	<string name="push_channel_taps">Received taps</string>
+	<string name="push_privacy_generic_body">You have a new message.</string>
+	<string name="push_privacy_hidden_message">New message</string>
+	<string name="push_privacy_hidden_tap">New tap</string>
 	<string name="push_self">You</string>
 	<string name="push_someone">Someone</string>
 	<string name="transfer_channel_name">Transfers</string>

@@ -24,6 +24,7 @@ import org.opengrind.disguise.Disguise
 import org.opengrind.language.NativeLanguage
 import org.opengrind.push.AppForeground
 import org.opengrind.push.PushNotifier
+import org.opengrind.security.SecurityController
 import org.opengrind.voice.VoiceScreen
 
 class AppActivity : TauriActivity() {
@@ -54,6 +55,10 @@ class AppActivity : TauriActivity() {
 
 	private val backGestureCallback = object : OnBackPressedCallback(true) {
 		override fun handleOnBackPressed() {
+			if (SecurityController.isBlockingContent()) {
+				moveTaskToBack(true)
+				return
+			}
 			val webView = webViewRef
 			if (webView == null) {
 				fallThrough()
@@ -115,12 +120,14 @@ class AppActivity : TauriActivity() {
 	
 	override fun onCreate(savedInstanceState: Bundle?) {
 		enableEdgeToEdge()
+		SecurityController.beforeSuperOnCreate(this)
 		pendingWebViewWarning = WebViewSupport.current(
 			context = this,
 			minSupportedMajor = BuildConfig.MIN_SUPPORTED_WEBVIEW_MAJOR,
 		).takeIf { it.disposition == WebViewSupport.Disposition.WARNING }
 		if (isRelaunch(savedInstanceState)) intent.removeExtra(PushNotifier.EXTRA_DEEPLINK)
 		super.onCreate(savedInstanceState)
+		SecurityController.afterSuperOnCreate(this)
 		VoiceScreen.onCreate(this)
 		Disguise.ensureLauncherEntry(this)
 		AppForeground.catchUpPollingOnLeave(this)
@@ -169,17 +176,34 @@ class AppActivity : TauriActivity() {
 		}
 	}
 	
+	override fun onResume() {
+		super.onResume()
+		SecurityController.onResume(this)
+	}
+
+	override fun onPause() {
+		SecurityController.onPause(this)
+		super.onPause()
+	}
+
 	override fun onStart() {
 		super.onStart()
 		VoiceScreen.onStart(this)
 	}
 
 	override fun onStop() {
+		SecurityController.onStop(this)
 		VoiceScreen.onStop(this)
 		super.onStop()
 	}
 
+	override fun onWindowFocusChanged(hasFocus: Boolean) {
+		super.onWindowFocusChanged(hasFocus)
+		SecurityController.onWindowFocusChanged(this, hasFocus)
+	}
+
 	override fun onDestroy() {
+		SecurityController.onDestroy(this)
 		talkBack.stop()
 		super.onDestroy()
 	}
@@ -202,6 +226,7 @@ class AppActivity : TauriActivity() {
 	override fun onWebViewCreate(webView: WebView) {
 		super.onWebViewCreate(webView)
 		webViewRef = webView
+		SecurityController.onWebViewCreate(webView)
 		webView.settings.setGeolocationEnabled(false)
 		webView.isHapticFeedbackEnabled = false
 		webView.addJavascriptInterface(InsetsInterface(), "__AndroidInsets")

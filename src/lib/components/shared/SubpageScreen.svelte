@@ -28,10 +28,12 @@
 	let {
 		routes,
 		parent,
+		trail,
 		children,
 	}: {
 		routes: Readonly<Record<string, SubpageRoute>>;
 		parent: string;
+		trail?: (pathname: string) => readonly string[];
 		children?: Snippet;
 	} = $props();
 
@@ -61,7 +63,13 @@
 			if (saved !== undefined) scroller.scrollTop = saved;
 			return;
 		}
-		const up = from?.url.pathname.startsWith(`${to.url.pathname}/`);
+		const up = from
+			? trail
+				? trail(from.url.pathname)
+						.slice(0, -1)
+						.includes(to.url.pathname)
+				: from.url.pathname.startsWith(`${to.url.pathname}/`)
+			: false;
 		scroller.scrollTop = up ? (saved ?? 0) : 0;
 	});
 </script>

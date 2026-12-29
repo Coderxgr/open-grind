@@ -104,6 +104,7 @@
 			albumId,
 			albumContentId,
 			slides,
+			ourAlbum,
 			onreply,
 			onreact,
 			signal: controller.signal,

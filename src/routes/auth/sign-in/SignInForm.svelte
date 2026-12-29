@@ -3,9 +3,11 @@
 	import SiFacebook from "@icons-pack/svelte-simple-icons/icons/SiFacebook";
 	import SiGoogle from "@icons-pack/svelte-simple-icons/icons/SiGoogle";
 	import { goto } from "$app/navigation";
+	import { page } from "$app/state";
 	import { toast } from "svelte-sonner";
 	import z from "zod";
 
+	import { accountsStore } from "#lib/accounts/accounts.svelte.ts";
 	import { googleSignInMode } from "#lib/api/google-handoff-state.svelte.ts";
 	import { callMethod } from "#lib/api/methods.ts";
 	import {
@@ -98,6 +100,14 @@
 	let email = $state("");
 	let password = $state("");
 	let submitting: false | "password" | OauthProvider = $state(false);
+	const isAddAccountMode = $derived(
+		page.url.searchParams.get("addAccount") === "1",
+	);
+
+	async function cancelAddAccount(): Promise<void> {
+		if (submitting) return;
+		await accountsStore.cancelAddAccount();
+	}
 
 	const refusedCredentialsSchema = z.union([
 		z.object({ kind: z.literal("Unauthorized") }),
@@ -176,6 +186,7 @@
 					password,
 					captchaToken,
 				}),
+				{ authProvider: "email", identifierHint: email },
 			);
 			return null;
 		} catch (error) {
@@ -264,7 +275,9 @@
 		submitting = provider;
 		const { method, label, failures } = oauthProviders[provider];
 		try {
-			finishSignIn(await callMethod(method));
+			finishSignIn(await callMethod(method), {
+				authProvider: provider,
+			});
 		} catch (error) {
 			reportSignInFailure({
 				error,
@@ -395,6 +408,17 @@
 				{/if}
 				{t("auth.signIn.withApple")}
 			</Button>
+			{#if isAddAccountMode}
+				<Button
+					type="button"
+					variant="ghost"
+					class="w-full"
+					disabled={submitting !== false || accountsStore.switching}
+					onclick={() => void cancelAddAccount()}
+				>
+					{t("settings.accounts.cancel")}
+				</Button>
+			{/if}
 		</Card.Footer>
 	</Card.Root>
 </form>

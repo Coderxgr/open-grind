@@ -6,67 +6,13 @@
 
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import Link from "#lib/components/ui/link/Link.svelte";
-	import { hapticsAvailable } from "#lib/haptics.ts";
-	import { type PlainMessageKey, t } from "#lib/i18n/index.ts";
-	import { currentPlatform } from "#lib/platform/os.ts";
-	import { helperState } from "#lib/push/helper.ts";
-	import { deliversDirectlyOnIos } from "#lib/push/ios-delivery.svelte.ts";
+	import { t } from "#lib/i18n/index.ts";
+	import { disguiseAvailable } from "#lib/platform/disguise.svelte.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import LanguageSetting from "./LanguageSetting.svelte";
 	import { updateSettingsOffered } from "./updates/update-settings-offered";
 
 	const rowId = $props.id();
-
-	let helperApplies = $state(false);
-
-	$effect(() => {
-		switch (currentPlatform()) {
-			case "ios":
-				helperState()
-					.then((state) => {
-						helperApplies = state !== "notApplicable";
-					})
-					.catch(() => {
-						helperApplies = false;
-					});
-				return;
-			case "android":
-			case "macos":
-			case "windows":
-			case "linux":
-				return;
-		}
-	});
-
-	const notificationsDescription = $derived.by((): PlainMessageKey | null => {
-		switch (currentPlatform()) {
-			case "android":
-				return "settings.app.sectionDescriptions.notifications.android";
-			case "macos":
-			case "windows":
-			case "linux":
-				return "settings.app.sectionDescriptions.notifications.desktop";
-			case "ios":
-				if (deliversDirectlyOnIos()) {
-					return "settings.app.sectionDescriptions.notifications.android";
-				}
-				return helperApplies
-					? "settings.notifications.helper.title"
-					: null;
-		}
-	});
-
-	const securityDescription = $derived.by((): PlainMessageKey => {
-		switch (currentPlatform()) {
-			case "android":
-			case "macos":
-			case "windows":
-			case "linux":
-				return "settings.app.sectionDescriptions.security.iconAndName";
-			case "ios":
-				return "settings.app.sectionDescriptions.security.iconOnly";
-		}
-	});
 
 	const LANGUAGE = "/settings/app/language";
 	const PRIVACY_POLICY = "https://opengrind.org/privacy";
@@ -74,31 +20,22 @@
 
 	const subscreens = $derived([
 		{
-			title: t("settings.app.sections.display"),
-			description: hapticsAvailable()
-				? t("settings.app.sectionDescriptions.display.withHaptics")
-				: t("settings.app.sectionDescriptions.display.withoutHaptics"),
-			href: "/settings/app/display",
-		},
-		...(notificationsDescription === null
-			? []
-			: [
-					{
-						title: t("settings.subpage.titles.notifications"),
-						description: t(notificationsDescription),
-						href: "/settings/app/notifications",
-					},
-				]),
-		{
 			title: t("settings.app.sections.privacy"),
 			description: t("settings.app.sectionDescriptions.privacy"),
 			href: "/settings/app/privacy",
 		},
 		{
-			title: t("settings.app.sections.security"),
-			description: t(securityDescription),
-			href: "/settings/app/security",
+			title: t("settings.app.sections.privacyDashboard"),
+			href: "/settings/app/security/dashboard",
 		},
+		...(disguiseAvailable()
+			? [
+					{
+						title: t("settings.app.discreetAppIcon.title"),
+						href: "/settings/app/discreet-icon",
+					},
+				]
+			: []),
 		...(updateSettingsOffered()
 			? [
 					{
