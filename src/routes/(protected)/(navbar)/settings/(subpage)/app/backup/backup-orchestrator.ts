@@ -308,27 +308,25 @@ export async function applyTransactionalRestore({
 				throw new Error("account-mismatch");
 			}
 		}
-		} catch (err) {
-			restoreInFlight = false;
-			if (err instanceof Error && err.message === "account-mismatch") {
-				throw err;
-			}
-			return {
-				state: "FAILED_ROLLED_BACK",
-				stats: [],
-				summary: "",
-				diagnostic: {
-					stage: "plan-validation",
-					category: currentCategory,
-					mode: conflictMode,
-					errorCode:
-						err instanceof Error
-							? err.message
-							: "invalid-restore-plan",
-					rollbackVerified: true,
-				},
-			};
+	} catch (err) {
+		restoreInFlight = false;
+		if (err instanceof Error && err.message === "account-mismatch") {
+			throw err;
 		}
+		return {
+			state: "FAILED_ROLLED_BACK",
+			stats: [],
+			summary: "",
+			diagnostic: {
+				stage: "plan-validation",
+				category: currentCategory,
+				mode: conflictMode,
+				errorCode:
+					err instanceof Error ? err.message : "invalid-restore-plan",
+				rollbackVerified: true,
+			},
+		};
+	}
 
 	// 2. Capture plain (non-proxied) pre-restore snapshots and verify them.
 	currentStage = "snapshot";
@@ -694,12 +692,7 @@ export async function applyTransactionalRestore({
 			};
 		}
 
-		return {
-			state: "FAILED_ROLLED_BACK",
-			stats,
-			summary: "",
-			diagnostic,
-		};
+		return { state: "FAILED_ROLLED_BACK", stats, summary: "", diagnostic };
 	} finally {
 		restoreInFlight = false;
 	}

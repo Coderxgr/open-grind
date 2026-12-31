@@ -25,9 +25,7 @@ impl ActivePartGuard {
 		let mut guard = ACTIVE_PART_FILES
 			.lock()
 			.unwrap_or_else(PoisonError::into_inner);
-		guard
-			.get_or_insert_with(HashSet::new)
-			.insert(path.clone());
+		guard.get_or_insert_with(HashSet::new).insert(path.clone());
 		Self(path)
 	}
 }
@@ -111,7 +109,10 @@ pub fn sanitize_job_id(raw: &str) -> Result<String, &'static str> {
 
 /// Returns a strictly contained opaque partial file path inside `tmp_dir`.
 /// Never uses untrusted display filenames or external directory references.
-pub fn opaque_part_path(tmp_dir: &Path, task_id: &str) -> Result<PathBuf, &'static str> {
+pub fn opaque_part_path(
+	tmp_dir: &Path,
+	task_id: &str,
+) -> Result<PathBuf, &'static str> {
 	let safe_id = sanitize_job_id(task_id)?;
 	let path = tmp_dir.join(format!("job-{safe_id}.part"));
 	if path.parent() != Some(tmp_dir) {
@@ -173,7 +174,8 @@ impl AggregateRateLimiter {
 				let now = Instant::now();
 				let elapsed = now.duration_since(st.last_refill).as_secs_f64();
 				let cap = (st.limit_bps as f64).max(16_384.0);
-				st.tokens = (st.tokens + elapsed * st.limit_bps as f64).min(cap);
+				st.tokens =
+					(st.tokens + elapsed * st.limit_bps as f64).min(cap);
 				st.last_refill = now;
 				if st.tokens >= remaining {
 					st.tokens -= remaining;
@@ -205,14 +207,19 @@ pub fn rate_limiter() -> &'static AggregateRateLimiter {
 /// synthetic length/MIME strings (`len:...|ct:...`).
 pub fn is_strong_etag(raw: &str) -> bool {
 	let trimmed = raw.trim();
-	if trimmed.len() < 3 || trimmed.starts_with("W/") || trimmed.starts_with("w/") {
+	if trimmed.len() < 3
+		|| trimmed.starts_with("W/")
+		|| trimmed.starts_with("w/")
+	{
 		return false;
 	}
 	if !(trimmed.starts_with('"') && trimmed.ends_with('"')) {
 		return false;
 	}
 	let inner = &trimmed[1..trimmed.len() - 1];
-	!inner.is_empty() && !inner.contains('"') && !inner.chars().any(char::is_control)
+	!inner.is_empty()
+		&& !inner.contains('"')
+		&& !inner.chars().any(char::is_control)
 }
 
 /// Normalizes a strong ETag validator or returns `None` when absent/weak.
@@ -295,7 +302,10 @@ pub fn evaluate_range_response_strict(
 	}
 
 	// Verify strong representation validator before ANY 206 append or 416 complete.
-	let Some(exp_etag) = expected_strong_etag.map(str::trim).filter(|s| !s.is_empty()) else {
+	let Some(exp_etag) = expected_strong_etag
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+	else {
 		return RangeOutcome::Restart {
 			reason: "strong-validator-unavailable",
 		};
@@ -305,7 +315,10 @@ pub fn evaluate_range_response_strict(
 			reason: "weak-validator-rejected",
 		};
 	}
-	let Some(resp_etag) = response_strong_etag.map(str::trim).filter(|s| !s.is_empty()) else {
+	let Some(resp_etag) = response_strong_etag
+		.map(str::trim)
+		.filter(|s| !s.is_empty())
+	else {
 		return RangeOutcome::Restart {
 			reason: "strong-validator-unavailable",
 		};
@@ -475,9 +488,8 @@ pub fn enforce_partial_retention(tmp_dir: &Path) {
 			continue;
 		}
 		let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-		let expired = now
-			.duration_since(modified)
-			.is_ok_and(|age| age > max_age);
+		let expired =
+			now.duration_since(modified).is_ok_and(|age| age > max_age);
 		if expired {
 			let _ = fs::remove_file(&path);
 			continue;
@@ -507,7 +519,9 @@ mod tests {
 
 	#[test]
 	fn sanitizes_job_ids_and_rejects_traversal() {
-		assert!(sanitize_job_id("dl-123e4567-e89b-12d3-a456-426614174000").is_ok());
+		assert!(
+			sanitize_job_id("dl-123e4567-e89b-12d3-a456-426614174000").is_ok()
+		);
 		assert!(sanitize_job_id("../escape").is_err());
 		assert!(sanitize_job_id("a/b").is_err());
 		assert!(sanitize_job_id("a\\b").is_err());
@@ -523,12 +537,18 @@ mod tests {
 		assert!(!is_strong_etag("abc123"));
 		assert!(!is_strong_etag("\"\""));
 		assert_eq!(strong_etag_validator(Some("W/\"abc\"")), None);
-		assert_eq!(strong_etag_validator(Some("\"abc\"")), Some("\"abc\"".to_owned()));
+		assert_eq!(
+			strong_etag_validator(Some("\"abc\"")),
+			Some("\"abc\"".to_owned())
+		);
 	}
 
 	#[test]
 	fn parses_content_range_strictly() {
-		assert_eq!(parse_content_range("bytes 100-199/500"), Some((100, 199, Some(500))));
+		assert_eq!(
+			parse_content_range("bytes 100-199/500"),
+			Some((100, 199, Some(500)))
+		);
 		assert_eq!(parse_content_range("bytes 0-9/*"), Some((0, 9, None)));
 		assert_eq!(parse_content_range("bytes 200-100/500"), None);
 		assert_eq!(parse_content_range("bytes 500-500/500"), None);
@@ -540,89 +560,178 @@ mod tests {
 		// INTEGRITY-0291-01: Valid strong ETag continuation
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				Some("\"v1\""), Some("\"v1\""), Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Append { start: 100, total: Some(500) }
+			RangeOutcome::Append {
+				start: 100,
+				total: Some(500)
+			}
 		);
 		// INTEGRITY-0291-02: Changed ETag rejection
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				Some("\"v1\""), Some("\"v2\""), Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v2\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "etag-changed" }
+			RangeOutcome::Restart {
+				reason: "etag-changed"
+			}
 		);
 		// INTEGRITY-0291-03: Different media with identical length & MIME (no strong ETag)
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				Some("len:500|ct:video/mp4"), Some("len:500|ct:video/mp4"),
-				Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				Some("len:500|ct:video/mp4"),
+				Some("len:500|ct:video/mp4"),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "weak-validator-rejected" }
+			RangeOutcome::Restart {
+				reason: "weak-validator-rejected"
+			}
 		);
 		// INTEGRITY-0291-04: Weak ETag rejection
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				Some("W/\"v1\""), Some("W/\"v1\""), Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				Some("W/\"v1\""),
+				Some("W/\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "weak-validator-rejected" }
+			RangeOutcome::Restart {
+				reason: "weak-validator-rejected"
+			}
 		);
 		// INTEGRITY-0291-05: Missing validator safe restart
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				None, None, Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				None,
+				None,
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "strong-validator-unavailable" }
+			RangeOutcome::Restart {
+				reason: "strong-validator-unavailable"
+			}
 		);
 		// INTEGRITY-0291-06: Invalid Content-Range rejection
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bad"), Some(500),
-				Some("\"v1\""), Some("\"v1\""), Some("video/mp4"), "video/mp4", false,
+				206,
+				100,
+				Some("bad"),
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Fail { reason: "malformed-content-range" }
+			RangeOutcome::Fail {
+				reason: "malformed-content-range"
+			}
 		);
 		// INTEGRITY-0291-07: HTTP 200 restart without duplicate bytes
 		assert_eq!(
 			evaluate_range_response_strict(
-				200, 100, None, Some(500),
-				Some("\"v1\""), Some("\"v1\""), Some("video/mp4"), "video/mp4", false,
+				200,
+				100,
+				None,
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "server-ignored-range" }
+			RangeOutcome::Restart {
+				reason: "server-ignored-range"
+			}
 		);
 		// INTEGRITY-0291-08: HTTP 416 without strong validator must NOT claim complete
 		assert_eq!(
 			evaluate_range_response_strict(
-				416, 500, None, Some(500),
-				None, None, Some("video/mp4"), "video/mp4", false,
+				416,
+				500,
+				None,
+				Some(500),
+				None,
+				None,
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
-			RangeOutcome::Restart { reason: "strong-validator-unavailable" }
+			RangeOutcome::Restart {
+				reason: "strong-validator-unavailable"
+			}
 		);
 		// HTTP 416 WITH matching strong ETag reconciles complete
 		assert_eq!(
 			evaluate_range_response_strict(
-				416, 500, None, Some(500),
-				Some("\"v1\""), Some("\"v1\""), Some("video/mp4"), "video/mp4", false,
+				416,
+				500,
+				None,
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				false,
 			),
 			RangeOutcome::ReconcileComplete
 		);
 		// INTEGRITY-0291-11: Changed response encoding restarts safely
 		assert_eq!(
 			evaluate_range_response_strict(
-				206, 100, Some("bytes 100-199/500"), Some(500),
-				Some("\"v1\""), Some("\"v1\""), Some("video/mp4"), "video/mp4", true,
+				206,
+				100,
+				Some("bytes 100-199/500"),
+				Some(500),
+				Some("\"v1\""),
+				Some("\"v1\""),
+				Some("video/mp4"),
+				"video/mp4",
+				true,
 			),
-			RangeOutcome::Restart { reason: "encoding-changed" }
+			RangeOutcome::Restart {
+				reason: "encoding-changed"
+			}
 		);
 	}
 
 	#[test]
 	fn integrity_0291_detects_same_length_tampering_and_truncation() {
-		let path = std::env::temp_dir().join(format!("og-ckpt-test-{}.part", std::process::id()));
+		let path = std::env::temp_dir()
+			.join(format!("og-ckpt-test-{}.part", std::process::id()));
 		let original = b"ABCDEFGH12345678";
 		let mut f = File::create(&path).unwrap();
 		f.write_all(original).unwrap();
@@ -654,7 +763,10 @@ mod tests {
 		drop(f3);
 		assert_eq!(
 			verify_partial_checkpoint(&path, 16, Some(&expected_hex)),
-			CheckpointVerification::LengthMismatch { expected: 16, actual: 8 }
+			CheckpointVerification::LengthMismatch {
+				expected: 16,
+				actual: 8
+			}
 		);
 
 		let _ = fs::remove_file(&path);

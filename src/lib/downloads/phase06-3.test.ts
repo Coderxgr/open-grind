@@ -101,7 +101,10 @@ describe("Phase 06.3 Download Manager enhancements", () => {
 				expectedEtag: null,
 				responseEtag: null,
 			}),
-		).toEqual({ action: "restart", reason: "strong-validator-unavailable" });
+		).toEqual({
+			action: "restart",
+			reason: "strong-validator-unavailable",
+		});
 
 		expect(
 			evaluateRangeResponse({

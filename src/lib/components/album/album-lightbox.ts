@@ -263,12 +263,7 @@ export function openAlbumLightbox({
 		const raw = slide.sourceUrl ?? extractSourceHttpsUrl(slide.url)?.url;
 		const width = validDimension(slide.width);
 		const height = validDimension(slide.height);
-		return {
-			...slide,
-			width,
-			height,
-			...(raw ? { sourceUrl: raw } : {}),
-		};
+		return { ...slide, width, height, ...(raw ? { sourceUrl: raw } : {}) };
 	});
 	if (normalizedSlides.length === 0) {
 		return Promise.reject(
@@ -300,10 +295,10 @@ export function openAlbumLightbox({
 	const isActiveViewer = (pswp: PhotoSwipeLightbox["pswp"]) =>
 		Boolean(
 			pswp &&
-				!signal.aborted &&
-				!pswp.isDestroying &&
-				pswp.opener?.isOpen &&
-				isAccountEpochCurrent(capturedEpoch),
+			!signal.aborted &&
+			!pswp.isDestroying &&
+			pswp.opener?.isOpen &&
+			isAccountEpochCurrent(capturedEpoch),
 		);
 	const enqueueRemainingFeedback = async () => {
 		if (!isAccountEpochCurrent(capturedEpoch)) {
@@ -311,9 +306,7 @@ export function openAlbumLightbox({
 		}
 		const profileId = await signedInProfileId();
 		if (profileId === null || !isAccountEpochCurrent(capturedEpoch)) {
-			return {
-				message: t("media.lightbox.downloadUnavailable"),
-			};
+			return { message: t("media.lightbox.downloadUnavailable") };
 		}
 		const res = await albumDownloadsStore.enqueueRemaining({
 			profileId: String(profileId),
@@ -347,9 +340,7 @@ export function openAlbumLightbox({
 			};
 		}
 		if (res.skipped > 0) {
-			return {
-				message: t("media.lightbox.downloadAlreadyQueued"),
-			};
+			return { message: t("media.lightbox.downloadAlreadyQueued") };
 		}
 		return { message: t("media.lightbox.downloadUnavailable") };
 	};

@@ -433,6 +433,7 @@ pub fn run() {
             phase05::download_load_thumbnail,
             phase05::download_notify_state,
             phase05::developer_fetch_official_releases,
+            phase05::developer_fetch_upstream_releases,
             phase05::developer_get_app_info,
             phase05::backup_save_encrypted,
             accounts::accounts_load,

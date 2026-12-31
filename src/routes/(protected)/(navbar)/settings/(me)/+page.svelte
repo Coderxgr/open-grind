@@ -58,7 +58,8 @@
 		},
 	]);
 
-	const SHOW_DEVELOPER_SETTINGS = import.meta.env.DEV;
+	const SHOW_DEVELOPER_SETTINGS =
+		import.meta.env.DEV || __DEVELOPER_SETTINGS__;
 
 	const LINK_KEYS = [
 		"profile",
@@ -109,10 +110,14 @@
 				</div>
 
 				<section class="flex flex-col gap-1.5">
-					<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+					<h2
+						class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+					>
 						{t("settings.me.sections.preferences")}
 					</h2>
-					<div class="flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
+					<div
+						class="flex flex-col overflow-hidden rounded-2xl border border-border bg-card"
+					>
 						{#each PREFERENCES as row, idx (row.key)}
 							{@const RowIcon = row.icon}
 							<a
@@ -130,10 +135,14 @@
 									weight="fill"
 									class="size-5 shrink-0 text-muted-foreground"
 								/>
-								<span class="min-w-0 flex-1 truncate text-sm font-medium">
+								<span
+									class="min-w-0 flex-1 truncate text-sm font-medium"
+								>
 									{row.label}
 								</span>
-								<CaretRightIcon class="size-4 shrink-0 text-muted-foreground" />
+								<CaretRightIcon
+									class="size-4 shrink-0 text-muted-foreground"
+								/>
 							</a>
 						{/each}
 					</div>
@@ -141,7 +150,9 @@
 
 				{#if SHOW_DEVELOPER_SETTINGS}
 					<section class="flex flex-col gap-1.5">
-						<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+						<h2
+							class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+						>
 							{t("settings.me.sections.developerMode")}
 						</h2>
 						<a
@@ -153,10 +164,14 @@
 								weight="fill"
 								class="size-5 shrink-0 text-muted-foreground"
 							/>
-							<span class="min-w-0 flex-1 truncate text-sm font-medium">
+							<span
+								class="min-w-0 flex-1 truncate text-sm font-medium"
+							>
 								{t("settings.me.rows.developerSettings")}
 							</span>
-							<CaretRightIcon class="size-4 shrink-0 text-muted-foreground" />
+							<CaretRightIcon
+								class="size-4 shrink-0 text-muted-foreground"
+							/>
 						</a>
 					</section>
 				{/if}

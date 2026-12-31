@@ -35,7 +35,9 @@
 </script>
 
 {#if myAlbums.albums !== null}
-	<div class="flex items-center justify-between gap-2 pb-1 text-xs text-muted-foreground">
+	<div
+		class="flex items-center justify-between gap-2 pb-1 text-xs text-muted-foreground"
+	>
 		<span>
 			{#if myAlbums.maxAlbums !== null}
 				{atAlbumCap

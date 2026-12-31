@@ -91,20 +91,27 @@ class AppActivity : TauriActivity() {
 
 	private val backProgressCallback = object : OnBackPressedCallback(true) {
 		override fun handleOnBackStarted(backEvent: BackEventCompat) {
+			if (SecurityController.isBlockingContent()) return
 			backGestureProgress = 0f
 			webViewRef?.evaluateJavascript("window.__AndroidOnBackGestureStart?.()", null)
 		}
 
 		override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+			if (SecurityController.isBlockingContent()) return
 			backGestureProgress = backEvent.progress
 		}
 
 		override fun handleOnBackCancelled() {
+			if (SecurityController.isBlockingContent()) return
 			backGestureProgress = 0f
 			webViewRef?.evaluateJavascript("window.__AndroidOnBackGestureCancel?.()", null)
 		}
 
 		override fun handleOnBackPressed() {
+			if (SecurityController.isBlockingContent()) {
+				moveTaskToBack(true)
+				return
+			}
 			isEnabled = false
 			onBackPressedDispatcher.onBackPressed()
 			isEnabled = true

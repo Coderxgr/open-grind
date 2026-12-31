@@ -9,9 +9,7 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const linkOpener = vi.hoisted(() => ({
-	openExternalLink: vi.fn(),
-}));
+const linkOpener = vi.hoisted(() => ({ openExternalLink: vi.fn() }));
 
 const downloadContract = vi.hoisted(() => ({
 	enqueueUnifiedMediaDownload: vi.fn(),
@@ -50,7 +48,10 @@ import { runningOn } from "#lib/test/platform.ts";
 import { profileMediaUrl } from "#lib/util/media.ts";
 import AccountSettingsPage from "../../routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte";
 
-function makeBatchItems(count: number, eligibleCount = count): ViewerBatchItem[] {
+function makeBatchItems(
+	count: number,
+	eligibleCount = count,
+): ViewerBatchItem[] {
 	return Array.from({ length: count }, (_, idx) => ({
 		origin: "chat-image",
 		albumId: 0,
@@ -193,9 +194,9 @@ describe("OPEN-GRIND-CONSOLIDATED-UX-FIXES-032: Save X more calculation", () => 
 			excludeIndex: 0,
 		});
 		expect(res).toEqual({ queued: 2, skipped: 0, failed: 0 });
-		expect(downloadContract.enqueueUnifiedMediaDownload).toHaveBeenCalledTimes(
-			2,
-		);
+		expect(
+			downloadContract.enqueueUnifiedMediaDownload,
+		).toHaveBeenCalledTimes(2);
 
 		vi.clearAllMocks();
 		clearAccountCaches();

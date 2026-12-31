@@ -21,10 +21,7 @@
 	let {
 		canClearHistory,
 		onClearHistory,
-	}: {
-		canClearHistory: boolean;
-		onClearHistory: () => void;
-	} = $props();
+	}: { canClearHistory: boolean; onClearHistory: () => void } = $props();
 
 	let folder = $state<CustomFolderStatus>({
 		configured: false,
@@ -158,7 +155,9 @@
 		</div>
 	</div>
 
-	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+	<div
+		class="flex items-center justify-between gap-2 border-t border-border pt-3"
+	>
 		<span class="text-sm">
 			{t("settings.downloadManager.backgroundDownloads")}
 		</span>
@@ -169,7 +168,9 @@
 		/>
 	</div>
 
-	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+	<div
+		class="flex items-center justify-between gap-2 border-t border-border pt-3"
+	>
 		<span class="text-sm">
 			{t("settings.downloadManager.autoRecoverInterrupted")}
 		</span>
@@ -180,7 +181,9 @@
 		/>
 	</div>
 
-	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+	<div
+		class="flex items-center justify-between gap-2 border-t border-border pt-3"
+	>
 		<span class="text-sm">
 			{t("settings.downloadManager.wifiOnly")}
 		</span>
@@ -191,7 +194,9 @@
 		/>
 	</div>
 
-	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+	<div
+		class="flex items-center justify-between gap-2 border-t border-border pt-3"
+	>
 		<span class="text-sm">
 			{t("settings.downloadManager.notifications")}
 		</span>
@@ -202,7 +207,9 @@
 		/>
 	</div>
 
-	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+	<div
+		class="flex items-center justify-between gap-2 border-t border-border pt-3"
+	>
 		<span class="text-sm">
 			{t("settings.downloadManager.autoRetry")}
 		</span>

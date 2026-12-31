@@ -32,9 +32,31 @@
 	});
 
 	let activeDialog = $state<GuidanceKind | null>(null);
+	let lastDialog = $state<GuidanceKind | null>(null);
+	const openerRefs: Partial<Record<GuidanceKind, HTMLButtonElement | null>> =
+		{};
+
+	function openDialog(key: GuidanceKind) {
+		lastDialog = key;
+		activeDialog = key;
+	}
+
+	function closeDialog() {
+		activeDialog = null;
+	}
+
+	function handleCloseAutoFocus(event: Event) {
+		if (activeDialog !== null || !lastDialog) return;
+		const opener = openerRefs[lastDialog];
+		if (opener?.isConnected) {
+			event.preventDefault();
+			opener.focus({ preventScroll: true });
+		}
+	}
 
 	const dialogConfig = $derived.by(() => {
-		if (activeDialog === "email") {
+		const kind = activeDialog ?? lastDialog;
+		if (kind === "email") {
 			return {
 				title: t("settings.account.guidance.email.title"),
 				paragraphs: [
@@ -45,7 +67,7 @@
 				helpUrl: EMAIL_PASSWORD_HELP_URL,
 			};
 		}
-		if (activeDialog === "password") {
+		if (kind === "password") {
 			return {
 				title: t("settings.account.guidance.password.title"),
 				paragraphs: [
@@ -57,7 +79,7 @@
 				helpUrl: EMAIL_PASSWORD_HELP_URL,
 			};
 		}
-		if (activeDialog === "deleteAccount") {
+		if (kind === "deleteAccount") {
 			return {
 				title: t("settings.account.guidance.deleteAccount.title"),
 				paragraphs: [
@@ -90,16 +112,17 @@
 	<Item.Root
 		variant="outline"
 		class={[
-			"flex-nowrap cursor-pointer text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+			"cursor-pointer flex-nowrap text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 			{ "text-destructive": destructive },
 		]}
 	>
 		{#snippet child({ props })}
 			<button
 				type="button"
+				bind:this={openerRefs[key]}
 				{...props}
 				data-slot="account-item-{key}"
-				onclick={() => (activeDialog = key)}
+				onclick={() => openDialog(key)}
 				{@attach rows.item(key)}
 			>
 				<Item.Content class="min-w-0 flex-1">
@@ -110,7 +133,10 @@
 					</Item.Title>
 				</Item.Content>
 				<Item.Actions class="min-w-0 shrink-0">
-					<CaretRightIcon class="size-4 shrink-0" aria-hidden="true" />
+					<CaretRightIcon
+						class="size-4 shrink-0"
+						aria-hidden="true"
+					/>
 				</Item.Actions>
 			</button>
 		{/snippet}
@@ -136,7 +162,10 @@
 					</Item.Title>
 				</Item.Content>
 				<Item.Actions class="min-w-0 shrink-0">
-					<CaretRightIcon class="size-4 shrink-0" aria-hidden="true" />
+					<CaretRightIcon
+						class="size-4 shrink-0"
+						aria-hidden="true"
+					/>
 				</Item.Actions>
 			</a>
 		{/snippet}
@@ -148,10 +177,7 @@
 		title: t("settings.subpage.titles.privacy"),
 		href: "/settings/account/privacy",
 	})}
-	{@render guidanceItem({
-		key: "email",
-		title: t("settings.account.email"),
-	})}
+	{@render guidanceItem({ key: "email", title: t("settings.account.email") })}
 	{@render guidanceItem({
 		key: "password",
 		title: t("settings.account.password"),
@@ -178,7 +204,7 @@
 		bind:open={
 			() => activeDialog !== null,
 			(open) => {
-				if (!open) activeDialog = null;
+				if (!open) closeDialog();
 			}
 		}
 		title={dialogConfig.title}
@@ -186,5 +212,6 @@
 		helpUrl={dialogConfig.helpUrl}
 		secondaryUrl={dialogConfig.secondaryUrl}
 		secondaryLabel={dialogConfig.secondaryLabel}
+		onCloseAutoFocus={handleCloseAutoFocus}
 	/>
 {/if}

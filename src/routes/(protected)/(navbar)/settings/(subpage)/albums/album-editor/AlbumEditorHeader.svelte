@@ -75,14 +75,8 @@
 	);
 </script>
 
-<div
-	data-slot="album-header"
-	class="flex items-start gap-3.5 sm:gap-4"
->
-	<div
-		data-slot="album-header-preview"
-		class="w-26 shrink-0 sm:w-30"
-	>
+<div data-slot="album-header" class="flex items-start gap-3.5 sm:gap-4">
+	<div data-slot="album-header-preview" class="w-26 shrink-0 sm:w-30">
 		{#if cover === undefined}
 			<MediaImage src={null} class="aspect-3/4 w-full rounded-xl" />
 		{:else}
@@ -111,7 +105,7 @@
 		<div class="flex items-center gap-2">
 			<span
 				data-slot="album-header-name"
-				class="min-w-0 truncate text-xl font-bold leading-tight text-foreground"
+				class="min-w-0 truncate text-xl leading-tight font-bold text-foreground"
 				translate={albumName ? "no" : undefined}
 			>
 				{displayName}

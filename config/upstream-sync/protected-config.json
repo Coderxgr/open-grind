@@ -1,0 +1,51 @@
+{
+	"schema_version": "1.0.0",
+	"project": "Open Grind Android",
+	"identity": {
+		"package_name": "org.opengrind",
+		"approved_version_name": "0.1.0-rc.3",
+		"approved_version_code": 13010,
+		"historical_branch": "feat/phase-01-privacy-security-app-lock",
+		"historical_base_commit": "ec1ad42ee36551af0b800b62afccaf0a8f7e2692",
+		"auto_adopt_upstream_version": false,
+		"preserve_signing_identity": true,
+		"optimized_arm64_apk_baseline_bytes": 30889855,
+		"apk_size_warn_increase_pct": 10,
+		"apk_size_review_gate_bytes": 100000000
+	},
+	"windows_toolchain_baseline": {
+		"workspace": "D:\\Asus\\open-grind",
+		"windows_sdk_verified": "10.0.26100.0",
+		"windows_sdk_rejected_typo": "10.0.261.0",
+		"msvc_version": "14.44.35207",
+		"nasm_version": "2.16.03",
+		"historical_rust_tests": {
+			"passed": 777,
+			"failed": 0,
+			"ignored": 1,
+			"note": "Historical baseline only; must re-run on Windows for any new integration candidate."
+		}
+	},
+	"android_device_baseline": {
+		"model": "Xiaomi POCO X8 Pro Max",
+		"historical_android_version": "17",
+		"historical_api_level": 37,
+		"abi": "arm64-v8a",
+		"allow_uninstall": false,
+		"allow_clear_data": false,
+		"allow_remove_accounts": false,
+		"allow_bypass_applock_or_flag_secure": false
+	},
+	"protected_paths": [
+		"src-tauri/tauri.conf.json",
+		"src-tauri/Cargo.toml",
+		"src-tauri/Cargo.lock",
+		"src-tauri/src/pin_support.rs",
+		"src-tauri/src/backup_exclusion.rs",
+		"src/lib/app-data/preferences.svelte.ts",
+		"src/lib/api/current-session.ts",
+		"docs/upstream-sync/",
+		"config/upstream-sync/",
+		"package.json"
+	]
+}

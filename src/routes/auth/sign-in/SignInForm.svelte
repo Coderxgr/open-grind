@@ -116,9 +116,7 @@
 		page.url.searchParams.get("addAccount") === "1" ||
 			accountsStore.registry.pendingRestoreAccountId !== null,
 	);
-	const showCancelAction = $derived(
-		isAddAccountMode || submitting !== false,
-	);
+	const showCancelAction = $derived(isAddAccountMode || submitting !== false);
 
 	onMount(() => {
 		void accountsStore.load();

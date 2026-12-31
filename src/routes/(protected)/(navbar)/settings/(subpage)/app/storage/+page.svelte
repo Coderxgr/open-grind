@@ -218,6 +218,20 @@
 				</a>
 			{/snippet}
 		</Item.Root>
+		<Item.Root>
+			{#snippet child({ props })}
+				<a href="/settings/app/custom-update" {...props}>
+					<Item.Content>
+						<Item.Title>
+							{t("settings.storageManager.manageUpdates")}
+						</Item.Title>
+					</Item.Content>
+					<Item.Actions>
+						<CaretRightIcon class="size-4 text-muted-foreground" />
+					</Item.Actions>
+				</a>
+			{/snippet}
+		</Item.Root>
 	</div>
 </div>
 

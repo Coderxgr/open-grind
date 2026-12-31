@@ -1,0 +1,2763 @@
+{
+	"schema_version": "1.0.0",
+	"project": "Open Grind Android",
+	"generated_at_ist": "2026-12-29T22:05:00+05:30",
+	"baseline_commit": "ec1ad42ee36551af0b800b62afccaf0a8f7e2692",
+	"baseline_branch": "feat/phase-01-privacy-security-app-lock",
+	"baseline_status": "PENDING_WINDOWS_CHECKPOINT_VERIFICATION",
+	"traceability_matrix_ref": "38-Requirement Pending Work Traceability Matrix (preserved separately; not renumbered)",
+	"features": [
+		{
+			"id": "CF-PRIV-001",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "App Lock",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/+layout.svelte",
+				"src/routes/(protected)/settings/(subpage)/privacy/",
+				"src/lib/app-data/preferences.svelte.ts"
+			],
+			"native_components": [
+				"src-tauri/src/pin_support.rs",
+				"src-tauri/src/lib.rs"
+			],
+			"preference_keys": ["app_lock_enabled", "app_lock_timeout_ms"],
+			"storage_dependencies": ["secure_keystore", "preferences"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Fail-closed on app resume",
+				"No bypass via deep link or notification"
+			],
+			"expected_ui_behavior": "Blocks protected routes until PIN or biometric auth succeeds",
+			"expected_runtime_behavior": "Locks after configured background timeout without clearing account state",
+			"regression_tests": [
+				"vitest: app-lock",
+				"kotlin: app-lock",
+				"device: lock-resume-check"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-APP-LOCK"],
+			"known_limitations": "Requires approved Windows custom checkpoint to verify exact file list"
+		},
+		{
+			"id": "CF-PRIV-002",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Separate App PIN",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/app-data/",
+				"src/routes/(protected)/settings/(subpage)/privacy/"
+			],
+			"native_components": ["src-tauri/src/pin_support.rs"],
+			"preference_keys": ["app_lock_pin_hash_ref"],
+			"storage_dependencies": ["android_keystore"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Store only salted hash/keystore ref, never plaintext PIN"
+			],
+			"expected_ui_behavior": "Separate PIN prompt independent of device lock",
+			"expected_runtime_behavior": "Rate-limited PIN attempts with secure verification",
+			"regression_tests": ["rust: pin_support", "device: pin-unlock"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-PIN"],
+			"known_limitations": "Verify exact keystore key alias from Windows checkpoint"
+		},
+		{
+			"id": "CF-PRIV-003",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Biometric Authentication",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/settings/(subpage)/privacy/"
+			],
+			"native_components": [
+				"src-tauri/src/pin_support.rs",
+				"src-tauri/android-logic/"
+			],
+			"preference_keys": ["app_lock_biometric_enabled"],
+			"storage_dependencies": ["android_biometric_prompt"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Do not bypass App Lock when biometric fails or is cancelled"
+			],
+			"expected_ui_behavior": "Offers biometric prompt with PIN fallback",
+			"expected_runtime_behavior": "Graceful fallback on hardware unavailable or enrollment change",
+			"regression_tests": [
+				"kotlin: biometric",
+				"device: biometric-fallback"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-BIOMETRIC"],
+			"known_limitations": "Biometric hardware prompt requires manual interaction on device"
+		},
+		{
+			"id": "CF-PRIV-004",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Screenshot Protection",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/app-data/preferences.svelte.ts"],
+			"native_components": [
+				"src-tauri/android-logic/",
+				"src-tauri/src/lib.rs"
+			],
+			"preference_keys": ["screenshot_protection_enabled"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Apply FLAG_SECURE accurately on Android window"
+			],
+			"expected_ui_behavior": "Prevents screenshots/screen recordings when enabled",
+			"expected_runtime_behavior": "Flag toggles dynamically and persists across restarts",
+			"regression_tests": ["device: flag-secure-check"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-SCREENSHOT"],
+			"known_limitations": "FLAG_SECURE must never be bypassed during validation"
+		},
+		{
+			"id": "CF-PRIV-005",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Recent Apps Privacy",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/app-data/preferences.svelte.ts"],
+			"native_components": ["src-tauri/android-logic/"],
+			"preference_keys": ["recent_apps_privacy_enabled"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Mask/blur app content in Android Recents switcher"
+			],
+			"expected_ui_behavior": "Blank or blurred preview in task switcher",
+			"expected_runtime_behavior": "Applies on onPause without breaking resume UX",
+			"regression_tests": ["device: recents-privacy"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-RECENTS"],
+			"known_limitations": "Requires visual/non-bypass verification on device"
+		},
+		{
+			"id": "CF-PRIV-006",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Panic Mode",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/settings/(subpage)/privacy/",
+				"src/lib/app-data/preferences.svelte.ts"
+			],
+			"native_components": [
+				"src-tauri/src/disguise/",
+				"src-tauri/src/lib.rs"
+			],
+			"preference_keys": ["panic_mode_enabled", "panic_mode_action"],
+			"storage_dependencies": ["preferences", "secure_keystore"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Safe non-destructive trigger validation only on test fixtures"
+			],
+			"expected_ui_behavior": "Immediate disguise/lock/configured panic response",
+			"expected_runtime_behavior": "Executes configured action without leaking private state",
+			"regression_tests": ["vitest: panic-mode", "device: panic-dry-run"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-PANIC"],
+			"known_limitations": "Destructive wipe actions must never run on personal phone"
+		},
+		{
+			"id": "CF-PRIV-007",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Private Notifications",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/push/",
+				"src/routes/(protected)/settings/(subpage)/"
+			],
+			"native_components": [
+				"src-tauri/src/push_poll/",
+				"src-tauri/src/push_relay/",
+				"src-tauri/src/push_server.rs"
+			],
+			"preference_keys": ["private_notifications_enabled"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/app/notifications"],
+			"security_requirements": [
+				"Redact sender names and message bodies when enabled"
+			],
+			"expected_ui_behavior": "Generic notification content on lock screen/shade",
+			"expected_runtime_behavior": "Respects setting for push and polled notifications",
+			"regression_tests": [
+				"rust: push",
+				"device: notification-redaction"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-PRIVACY-NOTIF"],
+			"known_limitations": "Verify push payload handling after upstream grindr.rs upgrades"
+		},
+		{
+			"id": "CF-PRIV-008",
+			"category": "PRIVACY_AND_SECURITY",
+			"name": "Privacy Dashboard",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/settings/(subpage)/privacy/"
+			],
+			"native_components": [],
+			"preference_keys": ["privacy_dashboard_prefs"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/privacy"],
+			"security_requirements": [
+				"Accurate reflection of live protection states"
+			],
+			"expected_ui_behavior": "Unified overview of privacy toggles and status",
+			"expected_runtime_behavior": "No stale toggle states across account switches",
+			"regression_tests": ["vitest: privacy-dashboard"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-PRIVACY-DASHBOARD"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-CHAT-001",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Multi-Account Management",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/current-session.ts",
+				"src/lib/app-data/"
+			],
+			"native_components": [
+				"src-tauri/src/storage/",
+				"src-tauri/src/app_data.rs"
+			],
+			"preference_keys": ["account_registry", "active_account_id"],
+			"storage_dependencies": ["account_registry", "secure_keystore"],
+			"navigation_routes": ["/auth", "/settings"],
+			"security_requirements": [
+				"Strict per-account credential and cache isolation"
+			],
+			"expected_ui_behavior": "List, add, and manage multiple authorized accounts",
+			"expected_runtime_behavior": "No cross-account leakage of blocks, hides, chats, or media",
+			"regression_tests": [
+				"vitest: current-session",
+				"rust: storage",
+				"device: multi-account"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-ACCOUNT-MULTI"],
+			"known_limitations": "Upstream commit b215fbfa8 touches signed-out account block isolation"
+		},
+		{
+			"id": "CF-CHAT-002",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Account Switching and Session Restoration",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/current-session.ts",
+				"src/lib/ws.svelte.ts"
+			],
+			"native_components": [
+				"src-tauri/src/state.rs",
+				"src-tauri/src/api/"
+			],
+			"preference_keys": ["active_account_id", "session_epoch"],
+			"storage_dependencies": ["account_registry", "session_store"],
+			"navigation_routes": ["/auth", "/"],
+			"security_requirements": [
+				"Invalidate stale requests via session epoch on switch"
+			],
+			"expected_ui_behavior": "Smooth switch without unexpected logout or stale profile cards",
+			"expected_runtime_behavior": "Restores valid session and drops old WebSocket listeners",
+			"regression_tests": [
+				"vitest: current-session",
+				"vitest: ws",
+				"device: account-switch"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-ACCOUNT-SWITCH"],
+			"known_limitations": "Must preserve SessionStale and App Lock Add Account fixes"
+		},
+		{
+			"id": "CF-CHAT-003",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Archive Chats",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"native_components": ["src-tauri/src/storage/"],
+			"preference_keys": ["archived_chat_ids"],
+			"storage_dependencies": ["chat_metadata"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": ["Scoped per account"],
+			"expected_ui_behavior": "Archived conversations tucked under Archived view",
+			"expected_runtime_behavior": "Archive/unarchive persists across restart",
+			"regression_tests": ["vitest: chat-archive"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-CHAT-ARCHIVE"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-CHAT-004",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Locked Chats",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/chat/"],
+			"native_components": ["src-tauri/src/pin_support.rs"],
+			"preference_keys": ["locked_chat_ids"],
+			"storage_dependencies": ["chat_metadata", "android_keystore"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": [
+				"Protected by App PIN/biometric; hidden previews"
+			],
+			"expected_ui_behavior": "Requires unlock to view locked chat threads",
+			"expected_runtime_behavior": "Remains locked on app resume and account switch",
+			"regression_tests": [
+				"vitest: locked-chats",
+				"device: locked-chat-auth"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-CHAT-LOCKED"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-CHAT-005",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Saved Phrases",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"native_components": ["src-tauri/src/storage/"],
+			"preference_keys": ["saved_phrases"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": [
+				"Local storage only; no silent data loss"
+			],
+			"expected_ui_behavior": "Quick-insert drawer with instant save confirmation and no flicker",
+			"expected_runtime_behavior": "CRUD persists reliably without overwriting empty state",
+			"regression_tests": [
+				"vitest: saved-phrases",
+				"device: saved-phrases-insert"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-CHAT-PHRASES"],
+			"known_limitations": "Check BF-003 and BF-004 regression fixes"
+		},
+		{
+			"id": "CF-CHAT-006",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Message Translation",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/chat/",
+				"src/routes/(protected)/settings/(subpage)/app/"
+			],
+			"native_components": [],
+			"preference_keys": [
+				"translation_enabled",
+				"translation_target_lang"
+			],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/chat", "/settings/app"],
+			"security_requirements": [
+				"Respect user opt-in before sending message text externally"
+			],
+			"expected_ui_behavior": "Inline translate action configured under Theme & Appearance",
+			"expected_runtime_behavior": "Caches translations safely and handles offline errors",
+			"regression_tests": ["vitest: translation"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-CHAT-TRANSLATE"],
+			"known_limitations": "Verify settings placement under Theme & Appearance"
+		},
+		{
+			"id": "CF-CHAT-007",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Search Inside Chat",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"native_components": [],
+			"preference_keys": [],
+			"storage_dependencies": ["chat_cache"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": ["No cross-account message leakage"],
+			"expected_ui_behavior": "Search bar filters and jumps to matching messages",
+			"expected_runtime_behavior": "Case-insensitive matching without UI freeze",
+			"regression_tests": ["vitest: chat-search"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-CHAT-SEARCH"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-CHAT-008",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Multi-select Chats",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"native_components": [],
+			"preference_keys": [],
+			"storage_dependencies": ["chat_metadata"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": ["Confirm destructive bulk actions"],
+			"expected_ui_behavior": "Long-press selection with batch archive/lock/action bar",
+			"expected_runtime_behavior": "Consistent selection state across scroll",
+			"regression_tests": ["vitest: chat-multiselect"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-CHAT-MULTISELECT"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-CHAT-009",
+			"category": "CHAT_AND_ACCOUNT",
+			"name": "Existing Chat Customizations",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/", "src/lib/components/"],
+			"native_components": [],
+			"preference_keys": ["chat_custom_prefs"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/chat"],
+			"security_requirements": [
+				"Preserve custom message formatting safely"
+			],
+			"expected_ui_behavior": "Maintains custom chat layout and quick actions",
+			"expected_runtime_behavior": "No regression on upstream WebSocket event updates",
+			"regression_tests": ["vitest: ws-event-schemas"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-CHAT-CUSTOM"],
+			"known_limitations": "Verify against upstream OpenAPI/WS schema updates"
+		},
+		{
+			"id": "CF-GRID-001",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Advanced Grid Settings (2/3/4/5/Auto columns & Card Density)",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/grid/grid.ts",
+				"src/lib/grid/grid-state.svelte.ts",
+				"src/lib/grid/grid-profiles.ts",
+				"src/routes/(protected)/settings/(subpage)/app/display/"
+			],
+			"native_components": [],
+			"preference_keys": ["grid_columns", "grid_card_density"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/", "/settings/app/display"],
+			"security_requirements": ["Preserve display preferences"],
+			"expected_ui_behavior": "Supports 2, 3, 4, 5, Auto columns and configurable card density",
+			"expected_runtime_behavior": "Works seamlessly with upstream Browse distance sorting and pagination",
+			"regression_tests": [
+				"vitest: grid",
+				"vitest: grid-profiles",
+				"vitest: grid-state-paging"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-GRID-SETTINGS"],
+			"known_limitations": "Upstream commit e119667bf modifies grid sorting and paging"
+		},
+		{
+			"id": "CF-GRID-002",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Saved Filter Presets",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/grid/",
+				"src/lib/app-data/preferences.svelte.ts"
+			],
+			"native_components": [],
+			"preference_keys": ["saved_filter_presets"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/"],
+			"security_requirements": [
+				"Preserve user presets across schema updates"
+			],
+			"expected_ui_behavior": "Save, recall, rename, and apply filter presets",
+			"expected_runtime_behavior": "Compatible with upstream Browse query parameters",
+			"regression_tests": ["vitest: grid-filters"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-GRID-FILTERS"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-GRID-003",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Favourite Folders",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/grid/", "src/lib/api/users/"],
+			"native_components": ["src-tauri/src/storage/"],
+			"preference_keys": ["favourite_folders"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/"],
+			"security_requirements": ["Scoped per account"],
+			"expected_ui_behavior": "Organize starred/favourite profiles into custom folders",
+			"expected_runtime_behavior": "Folder assignments persist across account switches",
+			"regression_tests": ["vitest: favourite-folders"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-PROFILE-FOLDERS"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-GRID-004",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Quick Profile Actions & Profile Comparison",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/grid/",
+				"src/routes/(protected)/profile/"
+			],
+			"native_components": [],
+			"preference_keys": ["quick_profile_actions"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/profile"],
+			"security_requirements": ["Respect block/hide privacy states"],
+			"expected_ui_behavior": "Fast profile actions and side-by-side comparison",
+			"expected_runtime_behavior": "Handles missing/private fields gracefully",
+			"regression_tests": [
+				"vitest: profile-viewability",
+				"vitest: browse-order"
+			],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-PROFILE-ACTIONS"],
+			"known_limitations": "Upstream modifies browse-order.test.ts and profile-viewability"
+		},
+		{
+			"id": "CF-GRID-005",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Location Switcher & Saved Places",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/location/",
+				"src/lib/components/location-chooser/"
+			],
+			"native_components": [],
+			"preference_keys": ["saved_places", "active_location"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/"],
+			"security_requirements": [
+				"Avoid leaking saved location data in logs/reports"
+			],
+			"expected_ui_behavior": "Quick switch between saved locations",
+			"expected_runtime_behavior": "Integrates cleanly with upstream location-reset and LocationGate",
+			"regression_tests": [
+				"vitest: location-reset",
+				"vitest: location-gate"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-LOCATION-SWITCHER"],
+			"known_limitations": "Upstream commit c1931b9c5 adds location-reset.svelte.ts"
+		},
+		{
+			"id": "CF-GRID-006",
+			"category": "BROWSE_AND_PROFILE",
+			"name": "Compact Profile View",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/profile/",
+				"src/routes/(protected)/settings/(subpage)/app/display/"
+			],
+			"native_components": [],
+			"preference_keys": ["compact_profile_view"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/profile"],
+			"security_requirements": [],
+			"expected_ui_behavior": "Condensed profile layout option",
+			"expected_runtime_behavior": "Toggle persists across app restarts",
+			"regression_tests": ["vitest: display-page"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-PROFILE-COMPACT"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-APPEAR-001",
+			"category": "APPEARANCE",
+			"name": "Custom Theme Presets, Theme Builder & Dynamic Colors",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/layout.css",
+				"src/lib/app-data/preferences.svelte.ts",
+				"src/routes/(protected)/settings/(subpage)/app/"
+			],
+			"native_components": ["src-tauri/src/appearance.rs"],
+			"preference_keys": [
+				"theme_preset",
+				"custom_theme_tokens",
+				"dynamic_colors_enabled"
+			],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/app"],
+			"security_requirements": [
+				"Validate imported theme tokens to avoid CSS injection"
+			],
+			"expected_ui_behavior": "Applies custom presets, builder tokens, and Material You colors",
+			"expected_runtime_behavior": "Updates system bar appearance consistently",
+			"regression_tests": ["vitest: appearance"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-APPEAR-THEME"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-APPEAR-002",
+			"category": "APPEARANCE",
+			"name": "Custom Bottom Navigation, Font, Animation & Chat Bubbles",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/components/",
+				"src/lib/app-data/preferences.svelte.ts"
+			],
+			"native_components": [],
+			"preference_keys": [
+				"bottom_nav_config",
+				"font_settings",
+				"animation_settings",
+				"chat_bubble_style"
+			],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": ["/settings/app"],
+			"security_requirements": [],
+			"expected_ui_behavior": "Custom tab order, fonts, motion scaling, and chat bubble styling",
+			"expected_runtime_behavior": "No layout shift or broken routes on upstream navigation updates",
+			"regression_tests": ["vitest: layout-prefs"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-APPEAR-LAYOUT"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-STOR-001",
+			"category": "STORAGE_AND_DOWNLOADS",
+			"name": "Storage Manager & Media Thumbnails",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/app-data/",
+				"src/routes/(protected)/settings/"
+			],
+			"native_components": [
+				"src-tauri/src/storage/",
+				"src-tauri/src/media/"
+			],
+			"preference_keys": ["storage_manager_prefs"],
+			"storage_dependencies": ["cache_dir", "saf_folders"],
+			"navigation_routes": ["/settings/storage"],
+			"security_requirements": [
+				"Never delete unrelated user media; confirm cache clear"
+			],
+			"expected_ui_behavior": "Accurate storage usage, thumbnails, flicker-free back navigation",
+			"expected_runtime_behavior": "Handles permission denial and missing folders gracefully",
+			"regression_tests": ["rust: storage", "device: storage-back-nav"],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-STOR-MANAGER"],
+			"known_limitations": "Check BF-002 back-navigation flickering fix"
+		},
+		{
+			"id": "CF-STOR-002",
+			"category": "STORAGE_AND_DOWNLOADS",
+			"name": "Download Manager (Photo/Video/Album/Batch/Voice/Audio/GIF, Recovery, Native Notifs, Custom SAF)",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/albums/",
+				"src/lib/api/",
+				"src/routes/(protected)/settings/"
+			],
+			"native_components": [
+				"src-tauri/src/media/",
+				"src-tauri/src/photo/",
+				"src-tauri/src/background_task/",
+				"src-tauri/android-logic/"
+			],
+			"preference_keys": [
+				"download_saf_uri",
+				"download_history_schema_ver"
+			],
+			"storage_dependencies": ["download_history", "saf_folders"],
+			"navigation_routes": ["/settings/downloads"],
+			"security_requirements": [
+				"Authorized media only; validate download URLs/paths; prevent path traversal"
+			],
+			"expected_ui_behavior": "Queue progress, native download notifications, resume/recovery",
+			"expected_runtime_behavior": "Preserves download history across upgrades and invalid URL errors",
+			"regression_tests": [
+				"rust: media",
+				"rust: photo",
+				"device: authorized-download"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-STOR-DOWNLOADS"],
+			"known_limitations": "Check BF-001 invalid media address fix; test only with authorized media"
+		},
+		{
+			"id": "CF-STOR-003",
+			"category": "STORAGE_AND_DOWNLOADS",
+			"name": "Selective Encrypted Backup & Restore v2",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/phase05/backup.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/backup/backup-orchestrator.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/backup/+page.svelte"
+			],
+			"native_components": [
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/src/backup_exclusion.rs"
+			],
+			"preference_keys": [
+				"savedPhrasePrefs",
+				"downloadPrefs",
+				"privacyPrefs",
+				"places",
+				"savedPhrases"
+			],
+			"storage_dependencies": [
+				"preferences",
+				"saved_locations",
+				"saved_phrases",
+				"android_mediastore_saf"
+			],
+			"navigation_routes": ["/settings/app/backup"],
+			"security_requirements": [
+				"AES-256-GCM + PBKDF2 310k iterations + AAD",
+				"Exclude secrets/PIN/tokens/cookies",
+				"Opaque accountScopeTag cross-account guard",
+				"8 MiB bound"
+			],
+			"expected_ui_behavior": "3 independent categories (Complete settings, Saved Locations, Saved Phrases), Select all/Deselect all, Merge/Replace restore, legacy v1 migration",
+			"expected_runtime_behavior": "Native backup_save_encrypted export, coordinated transactional rollback on failure, reactive store refresh",
+			"regression_tests": [
+				"vitest: backup.test.ts",
+				"vitest: backup-selective.test.ts",
+				"script: check-apk-size.ts"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["OPEN-GRIND-SETTINGS-019"],
+			"known_limitations": "Interactive manual passphrase entry required on physical device"
+		},
+		{
+			"id": "CF-DEMO-001",
+			"category": "SETTINGS",
+			"name": "Isolated Demo Mode under App Settings",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/demo-mode/fixtures.ts",
+				"src/lib/demo-mode/demo-mode.svelte.ts",
+				"src/lib/demo-mode/DemoModeBanner.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/demo/+page.svelte"
+			],
+			"native_components": [],
+			"preference_keys": ["opengrind.demoMode.active.v1"],
+			"storage_dependencies": ["in_memory_only"],
+			"navigation_routes": ["/settings/app", "/settings/app/demo"],
+			"security_requirements": [
+				"Zero real account mutation",
+				"Zero network calls",
+				"Zero backup contamination",
+				"Cannot bypass App Lock or FLAG_SECURE"
+			],
+			"expected_ui_behavior": "Toggle under App Settings, floating Demo Mode banner with Preview & Exit, offline Browse/Chats/Interest/Saved/Preview UI tabs",
+			"expected_runtime_behavior": "All synthetic edits wiped cleanly on Exit with epoch guard",
+			"regression_tests": ["vitest: demo-mode.test.ts"],
+			"physical_device_required": true,
+			"traceability_refs": ["OPEN-GRIND-SETTINGS-019"],
+			"known_limitations": "Zero bundled images/videos to preserve APK size"
+		},
+		{
+			"id": "CF-STOR-004",
+			"category": "STORAGE_AND_DOWNLOADS",
+			"name": "Network Status",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": ["src/lib/platform/", "src/lib/components/"],
+			"native_components": [],
+			"preference_keys": [],
+			"storage_dependencies": [],
+			"navigation_routes": ["/"],
+			"security_requirements": [],
+			"expected_ui_behavior": "Displays live online/reconnecting/offline status",
+			"expected_runtime_behavior": "No false offline banner during fast network transitions",
+			"regression_tests": ["vitest: ws"],
+			"physical_device_required": false,
+			"traceability_refs": ["MATRIX-STOR-NETWORK"],
+			"known_limitations": "Pending checkpoint confirmation"
+		},
+		{
+			"id": "CF-SET-001",
+			"category": "SETTINGS",
+			"name": "Settings Hierarchy (Theme & Appearance, Display, Notifications, Translation, Privacy & Security, Developer, Update Center)",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/settings/",
+				"src/lib/updates/"
+			],
+			"native_components": ["src-tauri/src/app_settings/"],
+			"preference_keys": ["developer_settings_enabled"],
+			"storage_dependencies": ["preferences"],
+			"navigation_routes": [
+				"/settings",
+				"/settings/app",
+				"/settings/app/display",
+				"/settings/privacy"
+			],
+			"security_requirements": [
+				"Keep Privacy & Security under main Preferences; keep Display/Notifications/Translation under Theme & Appearance"
+			],
+			"expected_ui_behavior": "Preserves custom menu grouping and Update Center",
+			"expected_runtime_behavior": "Upstream settings changes must not overwrite custom menu tree",
+			"regression_tests": [
+				"vitest: display-page",
+				"vitest: preference-switch"
+			],
+			"physical_device_required": true,
+			"traceability_refs": ["MATRIX-SETTINGS-HIERARCHY"],
+			"known_limitations": "Upstream modifies display/+page.svelte and PreferenceSwitchSetting.svelte"
+		},
+		{
+			"id": "CF-CUSTOM-PUBLIC-UPDATE-SOURCE",
+			"category": "UPDATE_CENTER",
+			"name": "Custom Public Update Source (Coderx/open-grind)",
+			"status": "CODE_COMPLETE_PENDING_PUBLIC_RELEASE_HOST",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/api/update/component.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/updates/changelog.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/"
+			]
+		},
+		{
+			"id": "CF-DEVELOPER-UPSTREAM-REFERENCE",
+			"category": "UPDATE_CENTER",
+			"name": "Read-Only Developer Upstream Reference View",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "MEDIUM",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte"
+			]
+		},
+		{
+			"id": "CF-UPDATE-SIX-HOUR-REFRESH",
+			"category": "UPDATE_CENTER",
+			"name": "Six-Hour Automatic Update Refresh with Single-Flight Guard",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "MEDIUM",
+			"source_modules": [
+				"src/lib/updates/changelog.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte"
+			]
+		},
+		{
+			"id": "POLICY-PUBLIC-CUSTOM-RELEASES-ONLY",
+			"category": "UPDATE_CENTER",
+			"name": "Policy: Public Builds Offer Custom Releases Only",
+			"status": "ENFORCED_IN_CODE",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/api/update/component.rs",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(me)/+page.svelte"
+			]
+		}
+	],
+	"bug_fixes": [
+		{
+			"id": "BF-001",
+			"name": "Invalid media address correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/media/",
+				"src-tauri/src/photo/",
+				"src/lib/api/"
+			],
+			"expected_behavior": "Sanitizes/validates media URLs before download or display; no crash on malformed URI",
+			"regression_tests": ["rust: media", "device: invalid-media-guard"]
+		},
+		{
+			"id": "BF-002",
+			"name": "Storage Manager back-navigation flickering correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/routes/(protected)/settings/"],
+			"expected_behavior": "Clean transition back from Storage Manager without visual flicker",
+			"regression_tests": ["device: storage-back-nav"]
+		},
+		{
+			"id": "BF-003",
+			"name": "Saved Phrase silent-save correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"expected_behavior": "Explicit save persistence and user-visible confirmation",
+			"regression_tests": ["vitest: saved-phrases"]
+		},
+		{
+			"id": "BF-004",
+			"name": "Saved Phrase insertion flickering correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/"],
+			"expected_behavior": "Inserting phrase into composer does not flicker or reset scroll/cursor",
+			"regression_tests": ["device: saved-phrases-insert"]
+		},
+		{
+			"id": "BF-005",
+			"name": "SessionStale account-switching correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/current-session.ts",
+				"src/lib/ws.svelte.ts"
+			],
+			"expected_behavior": "Switching accounts handles SessionStale safely without dropping valid credentials",
+			"regression_tests": [
+				"vitest: current-session",
+				"device: account-switch"
+			]
+		},
+		{
+			"id": "BF-006",
+			"name": "App Lock and Add Account compatibility correction",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/+layout.svelte",
+				"src/routes/auth/+layout.svelte"
+			],
+			"expected_behavior": "Add Account flow works smoothly when App Lock is enabled without lock loop",
+			"regression_tests": ["device: applock-add-account"]
+		},
+		{
+			"id": "BF-007",
+			"name": "Account epoch isolation",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/current-session.ts",
+				"src/lib/api/browse/hides.ts",
+				"src/lib/grid/grid-state.svelte.ts"
+			],
+			"expected_behavior": "In-flight responses from prior account epoch are discarded immediately",
+			"regression_tests": [
+				"vitest: current-session",
+				"vitest: hides",
+				"vitest: grid-state"
+			]
+		},
+		{
+			"id": "BF-008",
+			"name": "Existing startup performance optimizations",
+			"status": "REGISTERED_PENDING_CHECKPOINT_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/+layout.svelte",
+				"src-tauri/src/lib.rs"
+			],
+			"expected_behavior": "No startup latency regression during cold start",
+			"regression_tests": ["device: cold-start-benchmark"]
+		},
+		{
+			"id": "BF-009",
+			"name": "SavedPhraseDialog duplicate-error blink correction",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "LOW",
+			"source_modules": ["src/lib/chat/phase02/SavedPhraseDialog.svelte"],
+			"expected_behavior": "Suppresses inline duplicate warning during optimistic save and dialog close animation while preserving real validation errors",
+			"regression_tests": ["vitest: SavedPhraseDialog.svelte.test.ts"]
+		},
+		{
+			"id": "BF-010",
+			"name": "Developer Settings metadata and ARM64 APK size optimization (OPEN-GRIND-DEV-SETTINGS-018)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/",
+				"src/lib/updates/changelog.ts",
+				"scripts/check-apk-size.ts"
+			],
+			"expected_behavior": "INFORMATION/UPDATE layout, real native versionCode/APK size/Grindr compat version, clean ARM64 Release + R8 + strip=symbols (~30 MB, zero zipflinger holes)",
+			"regression_tests": [
+				"vitest: developer-page.svelte.test.ts",
+				"vitest: apk-size.test.ts",
+				"script: check-apk-size.ts"
+			]
+		},
+		{
+			"id": "FIX-INBOX-REFRESH-FOOTER-FLICKER",
+			"name": "Inbox refresh pagination skeleton footer flicker fix (OPEN-GRIND-INBOX-PHRASE-UX-019)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/chat/conversations-state.svelte.ts",
+				"src/routes/(protected)/chat/ConversationsPagingTail.svelte",
+				"src/routes/(protected)/chat/ConversationsList.svelte"
+			],
+			"expected_behavior": "Suppresses grey Skeleton pagination rectangles during Inbox refresh and immediate post-refresh rearm probes on non-empty lists while preserving genuine pagination, empty states, and failure retry UI",
+			"regression_tests": [
+				"vitest: ConversationsPagingTail.svelte.test.ts",
+				"vitest: conversations-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-SAVED-PHRASE-FALSE-DUPLICATE",
+			"name": "Saved Phrase false duplicate error blink and double-submit fix (OPEN-GRIND-INBOX-PHRASE-UX-019)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/chat/phase02/SavedPhraseDialog.svelte"],
+			"expected_behavior": "Suppresses inline duplicate error during optimistic save and close animation, guards double-submit with busy || closing, preserves genuine duplicate and storage-error reporting and silent-save behavior",
+			"regression_tests": [
+				"vitest: SavedPhraseDialog.svelte.test.ts",
+				"vitest: quick-replies.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BACKUP-RESTORE-TRANSACTION",
+			"name": "Backup & Restore Svelte proxy clone fix and plan validation (OPEN-GRIND-BACKUP-RESTORE-020)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/phase05/backup-restore-state.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/backup/backup-orchestrator.ts"
+			],
+			"expected_behavior": "Uses non-proxied getPreferences() + toPlainClone() instead of structuredClone(preferencesSnapshot()), validates full plan before writes, enforces allowlists, prevents overlapping restores",
+			"regression_tests": [
+				"vitest: backup-restore-020.test.ts",
+				"vitest: backup-selective.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BACKUP-RESTORE-DUPLICATE-HANDLING",
+			"name": "Idempotent Merge/Replace duplicate handling for locations and phrases (OPEN-GRIND-BACKUP-RESTORE-020)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/phase05/backup.ts",
+				"src/lib/phase05/backup-restore-state.ts"
+			],
+			"expected_behavior": "Reports imported/updated/unchanged/skippedDuplicates/unsupported counts accurately without classifying skipped duplicates as failures",
+			"regression_tests": [
+				"vitest: backup-restore-020.test.ts",
+				"vitest: backup-selective.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BACKUP-RESTORE-ROLLBACK-INTEGRITY",
+			"name": "Verified rollback and durable recovery marker (OPEN-GRIND-BACKUP-RESTORE-020)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/phase05/backup-restore-state.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/backup/backup-orchestrator.ts"
+			],
+			"expected_behavior": "Verifies rollback reads after failure; enters RECOVERY_REQUIRED with non-sensitive marker if rollback cannot be verified",
+			"regression_tests": ["vitest: backup-restore-020.test.ts"]
+		},
+		{
+			"id": "FIX-BACKUP-RESTORE-STATUS-MESSAGES",
+			"name": "Non-contradictory Backup & Restore status state machine (OPEN-GRIND-BACKUP-RESTORE-020)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/backup/+page.svelte"
+			],
+			"expected_behavior": "Clears stale preview-ready message immediately on applyRestore(); transitions cleanly across IDLE/VALIDATING/READY/RESTORING/SUCCESS/FAILED_ROLLED_BACK/RECOVERY_REQUIRED",
+			"regression_tests": ["vitest: backup-restore-020.test.ts"]
+		},
+		{
+			"id": "FIX-SIGNIN-CANCEL-VISIBILITY",
+			"name": "Sign-in & Add Account Cancel visibility across redirects and waits (OPEN-GRIND-SIGNIN-CANCEL-021)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/auth/sign-in/SignInForm.svelte",
+				"src/routes/auth/sign-in/google/GoogleSignInForm.svelte"
+			],
+			"expected_behavior": "Derives Add Account mode from URL or pendingRestoreAccountId, preserves ?addAccount=1 on Google OAuth back links, keeps Cancel visible and actionable during submitting waits",
+			"regression_tests": [
+				"vitest: SignInForm.svelte.test.ts",
+				"vitest: GoogleSignInForm.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-AUTH-CANCELLATION-LIFECYCLE",
+			"name": "Auth transaction cancellation lifecycle (OPEN-GRIND-SIGNIN-CANCEL-021)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/auth-transaction.ts",
+				"src/routes/auth/sign-in/SignInForm.svelte"
+			],
+			"expected_behavior": "Idempotent transaction cancellation allowing immediate retry while preserving existing account sessions in Add Account mode and App Lock enforcement",
+			"regression_tests": ["vitest: auth-transaction.test.ts"]
+		},
+		{
+			"id": "FIX-AUTH-LATE-CALLBACK-ISOLATION",
+			"name": "Late auth callback rejection (OPEN-GRIND-SIGNIN-CANCEL-021)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/auth-transaction.ts",
+				"src/lib/api/sign-in.ts"
+			],
+			"expected_behavior": "Guards finishSignIn() before and after async registration so late responses never activate cancelled accounts",
+			"regression_tests": [
+				"vitest: auth-transaction.test.ts",
+				"vitest: sign-in.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BLOCK-CONVERSATION-NAVIGATION",
+			"name": "Post-block navigation skipping invalidated conversation (OPEN-GRIND-BLOCK-CONVERSATION-022)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/profile/[profileId]/BackButton.svelte",
+				"src/lib/components/navigation/BackLink.svelte",
+				"src/routes/(protected)/chat/[conversationId]/ConversationScreen.svelte"
+			],
+			"expected_behavior": "Returns to /chat Inbox instead of reopening blocked conversation on toolbar/hardware/gesture Back and deep links while preserving Browse/Interest/Favorites origins",
+			"regression_tests": ["vitest: block-invalidation.test.ts"]
+		},
+		{
+			"id": "FIX-BLOCK-STALE-READ-RECEIPT",
+			"name": "Confirmed-block read-receipt cancellation and unmount guard (OPEN-GRIND-BLOCK-CONVERSATION-022)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/read-receipts.ts",
+				"src/lib/chat/conversation-read-requests.ts"
+			],
+			"expected_behavior": "ReadReceiptQueue.cancelAll() and destroy({ flush: false }) prevent flushing obsolete read receipts; ConversationReadRequests drops pending receipts on invalidation and account switch",
+			"regression_tests": [
+				"vitest: block-invalidation.test.ts",
+				"vitest: conversations-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BLOCK-CONVERSATION-STATE",
+			"name": "Confirmed-block conversation invalidation (OPEN-GRIND-BLOCK-CONVERSATION-022)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/block-invalidation.ts",
+				"src/lib/api/browse/blocks.ts",
+				"src/lib/chat/conversations-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/conversation-state.svelte.ts"
+			],
+			"expected_behavior": "Only after authoritative block verification marks conversation blocked, removes from Inbox, disables composer, and notifies private media revocation",
+			"regression_tests": [
+				"vitest: block-invalidation.test.ts",
+				"vitest: conversations-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-CONVERSATION-403-CLASSIFICATION",
+			"name": "Scoped HTTP 403 unauthorized_action classification (OPEN-GRIND-BLOCK-CONVERSATION-022)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/block-invalidation.ts",
+				"src/lib/chat/conversation-read-requests.ts",
+				"src/routes/(protected)/chat/[conversationId]/conversation-state.svelte.ts"
+			],
+			"expected_behavior": "Suppresses warning toast only when conversation is confirmed blocked/unavailable AND error is HTTP 403 urn:gr:err:unauthorized_action; preserves warnings on active conversations",
+			"regression_tests": ["vitest: block-invalidation.test.ts"]
+		},
+		{
+			"id": "CF-PRIVATE-CONVERSATION-MEDIA",
+			"name": "Private Conversation Media Storage settings & coordinator (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/private-media/",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/private-media/+page.svelte",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Do not reintroduce automatically.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-ENCRYPTION",
+			"name": "AndroidKeyStore chunked AES-256-GCM encryption at rest (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/privatemedia/PrivateMediaPlugin.kt",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Do not reintroduce automatically.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-ACCOUNT-ISOLATION",
+			"name": "Opaque account & conversation SHA-256 isolation (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/private_media/mod.rs",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Core multi-account isolation remains protected under CF-CHAT-001/CF-CHAT-002/BF-007.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-GALLERY-EXCLUSION",
+			"name": "Gallery, MediaStore, and Backup exclusion (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/privatemedia/PrivateMediaPlugin.kt",
+				"src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Shared android:allowBackup=false remains retained in AndroidManifest.xml.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-OFFLINE-VIEWER",
+			"name": "Conversation-scoped offline media contract (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/private-media/private-media-store.svelte.ts",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Restored original proxied HTTPS URL viewers so manual downloads remain available.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-STORAGE-MANAGEMENT",
+			"name": "Private media Storage Manager & LRU quota cleanup (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/private-media/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/storage/+page.svelte",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Existing Storage Manager and Download Manager remain preserved under CF-STOR-001/CF-STOR-002.",
+			"regression_tests": []
+		},
+		{
+			"id": "CF-PRIVATE-MEDIA-AUTHORIZATION-LIFECYCLE",
+			"name": "Fail-closed media eligibility & block/revocation cleanup (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/private-media/private-media.ts",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Shared media authorization and block invalidation remain preserved under CF-STOR-002 and Task 022/022.1.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-AUTOMATIC-SCHEDULING",
+			"name": "Automatic incoming media scheduler wired into chat pipelines (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/conversations-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/conversation-state.svelte.ts",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Do not trigger automatic incoming media downloads.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-ALBUM-PICTURES",
+			"name": "Automatic authorized album picture resolution & caching (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/private-media/private-media.ts",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Manual authorized album picture downloading remains preserved.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-ALBUM-VIDEOS",
+			"name": "Automatic authorized album video resolution & caching (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/private-media/private-media.ts",
+				"src/lib/private-media/private-media-store.svelte.ts",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Manual authorized album video downloading remains preserved.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-LOCAL-VIEWER",
+			"name": "Encrypted blob materialize-to-temp viewer bridge (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/privatemedia/PrivateMediaPlugin.kt",
+				"src-tauri/src/private_media/mod.rs",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Removed local /p ogmedia temp bridge that masked source HTTPS URLs and broke manual picture Download button.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-CACHE-STATUS",
+			"name": "Per-item cache status indicator & retry/cancel controls (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/private-media/PrivateMediaStatusBadge.svelte",
+				"src/lib/private-media/private-media.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/private-media/+page.svelte"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025).",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-PERSISTENCE",
+			"name": "Private media persistent encrypted index & stats split (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/private_media/mod.rs",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/privatemedia/PrivateMediaPlugin.kt"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025). Existing on-device encrypted files are not silently deleted without explicit user confirmation.",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-BLOCK-PRE-RENDER-NAVIGATION-GUARD",
+			"name": "Synchronous beforeNavigate popstate cancellation for blocked chats (OPEN-GRIND-BLOCK-CONVERSATION-022.1)",
+			"status": "IMPLEMENTED_VERIFIED_PENDING_DEVICE",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/util/deleted-pages.ts",
+				"src/lib/chat/block-invalidation.ts",
+				"src/routes/(protected)/+layout.svelte"
+			],
+			"expected_behavior": "Cancels popstate (hardware/gesture/predictive Back) synchronously before SvelteKit renders or activates ScreenStack/LiveStack snapshots of any confirmed-blocked conversation",
+			"regression_tests": [
+				"vitest: deleted-pages.test.ts",
+				"vitest: block-invalidation.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BLOCK-NO-STALE-CONVERSATION-FRAME",
+			"name": "Zero-frame pre-render gate inside ConversationScreen & ConversationState (OPEN-GRIND-BLOCK-CONVERSATION-022.1)",
+			"status": "IMPLEMENTED_VERIFIED_PENDING_DEVICE",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/ConversationScreen.svelte",
+				"src/routes/(protected)/chat/[conversationId]/conversation-state.svelte.ts"
+			],
+			"expected_behavior": "Prevents cached messages, Saved Phrase chips, composer, search bar, and thumbnails from rendering and blocks getConversation/markRead/setActive synchronously when blocked",
+			"regression_tests": [
+				"vitest: block-invalidation.test.ts",
+				"vitest: conversations-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-BLOCK-ORIGINATING-SCREEN-RESTORATION",
+			"name": "Exact originating screen restoration after Block (OPEN-GRIND-BLOCK-CONVERSATION-022.1)",
+			"status": "IMPLEMENTED_VERIFIED_PENDING_DEVICE",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/block-invalidation.ts",
+				"src/routes/(protected)/(navbar)/profile/[profileId]/BackButton.svelte",
+				"src/lib/util/deleted-pages.ts"
+			],
+			"expected_behavior": "Skips blocked /profile/<id> and /chat/<convId> entries to return directly to the originating authorized screen (/interest, /chat, /, etc.) instead of hardcoding /chat",
+			"regression_tests": [
+				"vitest: block-invalidation.test.ts",
+				"vitest: deleted-pages.test.ts"
+			]
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-INCOMING-ALBUM-EVENT",
+			"name": "Incoming Album event detection and status badge (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/private-media/private-media-store.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/messages/message/AlbumMessage.svelte"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025).",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-ELIGIBILITY-DIAGNOSTICS",
+			"name": "Sanitized private media scheduler diagnostics (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/private-media/private-media.ts",
+				"src/lib/private-media/private-media-store.svelte.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/private-media/+page.svelte"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025).",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-SCHEDULER-INITIALIZATION",
+			"name": "App-root private media scheduler initialization (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/+layout.svelte",
+				"src/lib/private-media/private-media-store.svelte.ts"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025).",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-PRIVATE-MEDIA-LIVE-STORAGE-COUNTERS",
+			"name": "Persistent restart status & live storage counters (OPEN-GRIND-PRIVATE-CONVERSATION-MEDIA-023.1)",
+			"status": "REMOVED_BY_USER_REQUEST",
+			"removed_in_task": "OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/private-media/private-media-store.svelte.ts",
+				"src-tauri/src/private_media/mod.rs"
+			],
+			"expected_behavior": "REMOVED by explicit user request (Task 025).",
+			"regression_tests": []
+		},
+		{
+			"id": "FIX-MANUAL-PICTURE-DOWNLOAD-RESTORATION",
+			"name": "Manual authorized picture download restoration (OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/messages/message/ImageMessage.svelte",
+				"src/lib/util/photoswipe/gallery-lightbox.ts",
+				"src/lib/util/media.ts",
+				"src/lib/downloads/media-download-contract.ts"
+			],
+			"expected_behavior": "ImageMessage always supplies proxied ogmedia HTTPS src/href (never opaque local temp URL) so extractSourceHttpsUrl succeeds and the manual Download button appears and queues native downloads for eligible sent/received pictures while keeping expiring/view-once excluded",
+			"regression_tests": [
+				"vitest: media-download-contract.test.ts",
+				"vitest: album-download-helpers.test.ts"
+			]
+		},
+		{
+			"id": "FIX-MANUAL-VIDEO-DOWNLOAD-PRESERVATION",
+			"name": "Manual authorized video download preservation (OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/messages/message/VideoMessage.svelte",
+				"src/lib/downloads/media-download-contract.ts",
+				"src-tauri/src/phase05/mod.rs"
+			],
+			"expected_behavior": "Preserves manual Download option for eligible sent and NonExpiringVideo messages via native streaming pipeline with bounded memory, 512 MiB cap, and strict exclusion of view-once/expiring/PrivateVideo",
+			"regression_tests": [
+				"vitest: media-download-contract.test.ts",
+				"vitest: phase06-3.test.ts"
+			]
+		},
+		{
+			"id": "FIX-MANUAL-ALBUM-DOWNLOAD-PRESERVATION",
+			"name": "Manual authorized album picture, video & batch download preservation (OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025)",
+			"status": "IMPLEMENTED_VERIFIED",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/messages/message/AlbumMessage.svelte",
+				"src/lib/components/album/AlbumPreview.svelte",
+				"src/lib/components/album/album-lightbox.ts",
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/downloads/album-download-helpers.ts"
+			],
+			"expected_behavior": "Preserves manual individual album picture/video download and Download All / Save X more batch download with duplicate prevention and authorization checks; no automatic album caching",
+			"regression_tests": [
+				"vitest: album-lightbox.test.ts",
+				"vitest: album-download-helpers.test.ts"
+			]
+		},
+		{
+			"id": "POLICY-AUTOMATIC-PRIVATE-MEDIA-REMOVED",
+			"name": "Policy prohibiting automatic reintroduction of Task 023/023.1 (OPEN-GRIND-PRIVATE-MEDIA-REMOVAL-025)",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/+layout.svelte",
+				"src/lib/chat/conversations-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/conversation-state.svelte.ts",
+				"src-tauri/src/lib.rs"
+			],
+			"expected_behavior": "Future upstream syncs and merges must never automatically reintroduce Private Conversation Media settings, automatic incoming media caching schedulers, PrivateMediaPlugin, or local /p ogmedia temp bridges that hide source HTTPS URLs",
+			"regression_tests": [
+				"audit: zero active private_media/PrivateMediaStore references"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-CACHE-ACCOUNT-SCOPING",
+			"name": "Account-scoped MediaProxy cache identity (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/state.rs",
+				"src-tauri/src/media/cache.rs",
+				"src-tauri/src/media/mod.rs"
+			],
+			"expected_behavior": "Every MediaProxy cache entry uses a structured acc:<profile_id>\\0 or anon\\0 scope derived from trusted native AppState::active_profile_id(); shared cache budgets are preserved; anonymous state never reads authenticated entries",
+			"regression_tests": [
+				"rust: media::cache::tests::same_url_keys_differently_across_accounts_and_anon",
+				"rust: media::tests::account_b_and_anon_cannot_read_account_a_cached_media"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-CACHE-GENERATION-ISOLATION",
+			"name": "OperationToken generation isolation across account transitions (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/media/mod.rs",
+				"src-tauri/src/media/buffered.rs",
+				"src-tauri/src/media/stream/mod.rs",
+				"src-tauri/src/media/sessioned.rs"
+			],
+			"expected_behavior": "Media operations capture (epoch, scope, scope_gen) before awaiting network I/O and verify validity before cache lookup, failure recording, insertion, or delivery",
+			"regression_tests": [
+				"rust: media::buffered::tests::late_fetch_for_invalidated_account_cannot_repopulate_cache"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-CACHE-INFLIGHT-INVALIDATION",
+			"name": "Account-scoped in-flight request coalescing and streaming pump invalidation (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/media/flight.rs",
+				"src-tauri/src/media/stream/mod.rs",
+				"src-tauri/src/media/sessioned.rs"
+			],
+			"expected_behavior": "Flights, streaming pumps, and sessioned video readers are keyed and invalidated per account scope so late completions cannot contaminate another account",
+			"regression_tests": [
+				"rust: media::tests::forget_account_invalidates_only_target_scope"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-CACHE-ACCOUNT-REMOVAL",
+			"name": "Scoped cache invalidation on non-active account removal (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/accounts/mod.rs",
+				"src-tauri/src/media/mod.rs"
+			],
+			"expected_behavior": "Removing a non-active account calls media.forget_account(remote_id) to invalidate its scope, pumps, sessions, failures, and flights while preserving unrelated accounts",
+			"regression_tests": [
+				"rust: media::tests::forget_account_invalidates_only_target_scope"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-AUTHORIZATION-CACHE-ENFORCEMENT",
+			"name": "Account-verified cached-media reuse during downloads (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/media/mod.rs",
+				"src-tauri/src/phase05/mod.rs"
+			],
+			"expected_behavior": "phase05 cached_media_bytes fast path requires trusted active_profile_id match and valid OperationToken before reusing cached image bytes; existing download eligibility restrictions remain enforced",
+			"regression_tests": [
+				"vitest: media-download-contract.test.ts",
+				"vitest: album-download-helpers.test.ts"
+			]
+		},
+		{
+			"id": "FIX-FILEPROVIDER-LEAST-PRIVILEGE",
+			"name": "Least-privilege Android FileProvider roots (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/res/xml/file_paths.xml",
+				"src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+			],
+			"expected_behavior": "Replaces broad path='.' external-path and cache-path with exact external-files-path Pictures/ and external-path Download/OpenGrind/ while keeping exported=false and grantUriPermissions=true",
+			"regression_tests": ["manifest audit: zero path='.' roots"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-CATEGORY-DESTINATIONS",
+			"name": "Category-based default MediaStore/legacy download routing (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/src/security/mod.rs",
+				"src-tauri/src/security/android.rs",
+				"src-tauri/src/security/fallback.rs",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/SecurityPlugin.kt",
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/downloads/media-download-contract.ts"
+			],
+			"expected_behavior": "Backend validates allowlisted destination categories (Photos, Videos, Albums, GIFs, Audio, Backups) under Download/OpenGrind/ while preserving existing completed Albums/ records and custom SAF folders",
+			"regression_tests": [
+				"rust: phase05::tests::resolves_allowlisted_download_categories_strictly"
+			]
+		},
+		{
+			"id": "FIX-ENCRYPTED-BACKUP-DESTINATION",
+			"name": "Dedicated encrypted backup default destination (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/SecurityPlugin.kt"
+			],
+			"expected_behavior": "backup_save_encrypted routes new default encrypted backups to Download/OpenGrind/Backups/ without modifying AES-256-GCM format or restore compatibility",
+			"regression_tests": ["vitest: backup-restore-020.test.ts"]
+		},
+		{
+			"id": "FIX-ANDROID-API28-DOWNLOAD-COMPATIBILITY",
+			"name": "Android API 28 legacy storage permission & FileProvider URI export (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/AndroidManifest.xml",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/SecurityPlugin.kt",
+				"src/lib/downloads/download-prefs.svelte.ts"
+			],
+			"expected_behavior": "WRITE_EXTERNAL_STORAGE capped at maxSdkVersion=28; API < Q checks runtime permission and emits validated FileProvider content:// URIs instead of raw file:// URIs",
+			"regression_tests": [
+				"android-logic gradle test (real API 28 device NOT EXECUTED)"
+			]
+		},
+		{
+			"id": "FIX-LEGACY-DOWNLOAD-URI-VALIDATION",
+			"name": "Validated legacy file:// and FileProvider URI handling (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/SecurityPlugin.kt"
+			],
+			"expected_behavior": "openDownloadedFile and deleteDownloadedFile validate canonical containment inside Download/OpenGrind/, provider authority, MediaStore authority, or persisted SAF tree; reject arbitrary paths and traversal",
+			"regression_tests": ["code audit + android compile"]
+		},
+		{
+			"id": "FIX-MEDIA-TEMPORARY-FILE-CLEANUP",
+			"name": "Preserved bounded temporary file cleanup (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src-tauri/src/phase05/mod.rs"],
+			"expected_behavior": "Preserves bounded Storage Manager scan (2000 entries), symlink skip, active-file skip, stale .part cleanup (>1h), and immediate cancel/error temp removal without touching completed downloads",
+			"regression_tests": ["vitest: phase06-3.test.ts"]
+		},
+		{
+			"id": "FIX-MEDIA-SENSITIVE-LOG-REDACTION",
+			"name": "Download diagnostic host/URL redaction (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/src/media/upstream.rs"
+			],
+			"expected_behavior": "Removes raw parsed_host from debug download diagnostic output; retains only source_category, host_class, has_query, is_video, http_status, and sanitized code",
+			"regression_tests": [
+				"gitleaks: 0 leaks",
+				"rust: media::upstream::tests::a_signed_url_never_survives_into_the_log_line"
+			]
+		},
+		{
+			"id": "FIX-MEDIA-METADATA-VALIDATION",
+			"name": "Persistent download metadata privacy and validation (OPEN-GRIND-MEDIA-SECURITY-STORAGE-028)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/download-prefs.svelte.ts"
+			],
+			"expected_behavior": "Preserves account-scoped atomic downloads-meta.<profileId>.data with sanitized filenames, zero persisted signed URLs, and safe PAUSED recovery on restart",
+			"regression_tests": [
+				"vitest: download-error-labels.test.ts",
+				"vitest: media-download-contract.test.ts"
+			]
+		},
+		{
+			"id": "CF-RECEIVED-MEDIA-GALLERY",
+			"name": "Conversation-specific Received Media Gallery sheet & nav entry (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/received-media/ReceivedMediaSheet.svelte",
+				"src/routes/(protected)/chat/[conversationId]/received-media/ReceivedMediaGrid.svelte",
+				"src/routes/(protected)/chat/[conversationId]/received-media/received-media-viewer.ts",
+				"src/routes/(protected)/chat/[conversationId]/conversation-nav-bar/ConversationNavBar.svelte",
+				"src/routes/(protected)/chat/[conversationId]/ConversationScreen.svelte"
+			],
+			"expected_behavior": "Theme-aware full-height sheet launched from ConversationNavBar without resetting scroll, draft, Saved Phrase, or bottom navigation; respects back gesture and locked chats",
+			"regression_tests": ["svelte-check: 0 errors", "eslint: 0 errors"]
+		},
+		{
+			"id": "CF-RECEIVED-PHOTOS-TAB",
+			"name": "Received Photos tab with API + authorized history fallback (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/api/messaging/received-media.ts",
+				"src/lib/chat/received-media-extract.ts",
+				"src/lib/chat/received-media-state.svelte.ts"
+			],
+			"expected_behavior": "Fetches GET /v5/chat/media/shared/images/with-me/{conversationId} with strict Zod validation and falls back to ordinary eligible Image messages on non-auth failure",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-RECEIVED-VIDEOS-TAB",
+			"name": "Received Videos tab (NonExpiringVideo only) (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/chat/received-media-extract.ts",
+				"src/lib/chat/received-media-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/received-media/received-media-viewer.ts"
+			],
+			"expected_behavior": "Lists only partner-sent NonExpiringVideo messages; excludes PrivateVideo and view-limited Video; no autoplay or fabricated metadata",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-RECEIVED-ALBUMS-TAB",
+			"name": "Received Albums tab without paywall fallback (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/messaging/received-media.ts",
+				"src/lib/chat/received-media-extract.ts",
+				"src/lib/chat/received-media-state.svelte.ts"
+			],
+			"expected_behavior": "Lists partner-filtered shared albums from POST /v3/pressie-albums/feed with isViewable-strict history fallback; never calls paywall endpoints",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-RECEIVED-MEDIA-PAGINATION",
+			"name": "Bounded incremental pagination & deduplication (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/chat/received-media-state.svelte.ts",
+				"src/lib/chat/received-media-extract.ts"
+			],
+			"expected_behavior": "Loads one older conversation page per user tap, deduplicates by stable mediaId/albumId, and distinguishes partial vs complete loaded counts",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-RECEIVED-MEDIA-SELECTION",
+			"name": "Per-tab multi-selection mode (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/chat/received-media-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/received-media/ReceivedMediaSheet.svelte"
+			],
+			"expected_behavior": "Independent SvelteSet selection per tab; Select all eligible excludes restricted/unavailable items; switching tabs never mixes hidden items",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-RECEIVED-MEDIA-BATCH-DOWNLOAD",
+			"name": "Explicit Download Selected & Download All via unified contract (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/received-media-state.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/received-media/ReceivedMediaSheet.svelte"
+			],
+			"expected_behavior": "Confirmation dialog with eligible/duplicate/unknown-size counts and partial-list warning; routes exclusively through enqueueUnifiedMediaDownload and albumDownloadsStore.enqueueRemaining with rapid-tap submitting guard",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-MEDIA-GALLERY-SORTING",
+			"name": "Deterministic newest/oldest Received Media sorting (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/chat/received-media-extract.ts",
+				"src/lib/chat/received-media-state.svelte.ts"
+			],
+			"expected_behavior": "Sorts deterministically by timestamp with mediaId/albumId secondary tie-breaker; defaults to newest first",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-CONVERSATION-PHOTO-SWIPE",
+			"name": "Same-side conversation picture swipe (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/messages/message/ImageMessage.svelte",
+				"src/lib/chat/received-media-extract.ts"
+			],
+			"expected_behavior": "Swipes across eligible ordinary same-side photos in the active conversation starting at the tapped item while preserving Task 025 src/href invariants and standalone gallery fallback",
+			"regression_tests": ["vitest: ImageMessage.svelte.test.ts"]
+		},
+		{
+			"id": "FIX-VIDEO-PLAYER-SAFE-AREA",
+			"name": "VideoPlayer control bar safe-area positioning (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": ["src/lib/components/shared/VideoPlayer.svelte"],
+			"expected_behavior": "Positions playback controls using --safe-area-left/right and --viewer-bar-height/--safe-area-bottom to avoid gesture-nav and cutout overlap",
+			"regression_tests": ["svelte-check: 0 errors", "eslint: 0 errors"]
+		},
+		{
+			"id": "FIX-ALBUM-LAZY-SLIDE-SIZING",
+			"name": "Lazy on-demand album slide measurement & explicit Download All toolbar button (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/components/album/album-lightbox.ts",
+				"src/lib/util/photoswipe/download.ts",
+				"src/lib/util/photoswipe/photoswipe.css"
+			],
+			"expected_behavior": "Resolves unknown image dimensions lazily on visit with caching and AbortSignal cancellation; adds explicit eligible-only Download All toolbar button alongside preserved Save X more snackbar",
+			"regression_tests": [
+				"vitest: album-lightbox.test.ts",
+				"vitest: received-media-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-RECEIVED-MEDIA-ACCOUNT-ISOLATION",
+			"name": "Account cache unregister, epoch guard & block invalidation (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/account-caches.ts",
+				"src/lib/chat/received-media-state.svelte.ts"
+			],
+			"expected_behavior": "registerAccountCache returns unregister closure; ReceivedMediaState rejects stale generation/epoch callbacks and clears state on clearAccountCaches or confirmed profile block",
+			"regression_tests": [
+				"vitest: received-media-state.svelte.test.ts",
+				"vitest: block-invalidation.test.ts"
+			]
+		},
+		{
+			"id": "FIX-RECEIVED-MEDIA-AUTHORIZATION",
+			"name": "Fail-closed Received Media authorization enforcement (OPEN-GRIND-RECEIVED-MEDIA-GALLERY-027)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/received-media-extract.ts",
+				"src/lib/chat/received-media-state.svelte.ts",
+				"src/lib/api/messaging/received-media.ts"
+			],
+			"expected_behavior": "Excludes unsent, expiring, PrivateVideo, view-limited Video, non-HTTPS URLs, and isViewable=false albums; sets auth-error on 401/403 without fallback; never calls paywall endpoints",
+			"regression_tests": ["vitest: received-media-state.svelte.test.ts"]
+		},
+		{
+			"id": "CF-BACKGROUND-MEDIA-DOWNLOADS",
+			"name": "User-initiated background media downloads (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/downloads/download-prefs.svelte.ts"
+			],
+			"expected_behavior": "Coordinates user-initiated background downloads with toggleable backgroundDownloads preference and zero automatic media collection",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-FOREGROUND-SERVICE",
+			"name": "Android dataSync foreground download service (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/MediaDownloadService.kt",
+				"src-tauri/gen/android/app/src/main/AndroidManifest.xml",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/SecurityPlugin.kt"
+			],
+			"expected_behavior": "Single-instance FOREGROUND_SERVICE_TYPE_DATA_SYNC service with idle shutdown, bounded 20-min WakeLock, and onTimeout handling",
+			"regression_tests": ["android release compile"]
+		},
+		{
+			"id": "CF-DOWNLOAD-PAUSE-RESUME",
+			"name": "Genuine Pause and Resume for active downloads (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/album-downloads.svelte.ts"
+			],
+			"expected_behavior": "Pause stops streaming, syncs partial file, retains state, releases slot; Resume validates ownership/source and continues or safely restarts",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-HTTP-RANGE-RECOVERY",
+			"name": "Validated HTTP Range continuation & fallback (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/src/media/mod.rs",
+				"src/lib/phase05/downloads.ts"
+			],
+			"expected_behavior": "Forwards Range bytes=<offset>- via GrindrClient::stream_media; validates 206 Content-Range/length/MIME, restarts on 200, reconciles 416 honestly (no ETag exposed by linked grindr crate)",
+			"regression_tests": [
+				"vitest: advanced-download-engine.test.ts (local HTTP fixture)"
+			]
+		},
+		{
+			"id": "CF-DOWNLOAD-PERSISTENT-JOB-RECOVERY",
+			"name": "Schema v2 backward-compatible job recovery (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/download-prefs.svelte.ts"
+			],
+			"expected_behavior": "Loads v1 & v2 downloads-meta.<profileId>.data; active jobs recover to PAUSED with pauseReason=restart and needsSourceRefresh=true; user-paused jobs remain paused; zero signed URLs persisted",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-NETWORK-RECOVERY",
+			"name": "Network interruption & Wi-Fi policy handling (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/phase05/downloads.ts"
+			],
+			"expected_behavior": "Transitions metered/unavailable jobs to WAITING_FOR_NETWORK with pauseReason=network when Wi-Fi-only is enabled without overwriting user-paused jobs",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-SPEED-LIMIT",
+			"name": "Native aggregate download bandwidth limiter (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/downloads/DownloadSettingsCard.svelte"
+			],
+			"expected_behavior": "Shared token-bucket limiter across active downloads decoupled from network stall timeout; presets Unlimited/512K/1M/2M/5M/10M",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-PRIORITY-SCHEDULING",
+			"name": "HIGH/NORMAL/LOW priority queue with anti-starvation (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/phase05/downloads.ts",
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/downloads/+page.svelte"
+			],
+			"expected_behavior": "Deterministic priority scheduling with +1 rank per 2 min age boost; persisted across restarts",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-BULK-CONTROLS",
+			"name": "Pause All, Resume All, and confirmed Cancel All (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/downloads/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/downloads/DownloadDialogs.svelte"
+			],
+			"expected_behavior": "Bulk actions scoped strictly to active account; Cancel All requires confirmation and preserves completed downloads",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "CF-DOWNLOAD-NOTIFICATION-ACTIONS",
+			"name": "Interactive privacy-safe download notification actions (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/MediaDownloadService.kt",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/DownloadActionReceiver.kt",
+				"src/lib/security/security.svelte.ts"
+			],
+			"expected_behavior": "Immutable PendingIntent Pause All / Resume All actions gated by App Lock with full lockscreen redaction",
+			"regression_tests": ["android release compile"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-RESUMED-INTEGRITY",
+			"name": "Whole-file SHA-256 rehashing after Range resume (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs"
+			],
+			"expected_behavior": "Rehashes existing partial file bytes before appending resumed bytes and checks final length & magic-byte signature",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-PARTIAL-STORAGE-ISOLATION",
+			"name": "Opaque job-scoped partial file storage & retention (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs"
+			],
+			"expected_behavior": "Stores partials as job-<safe_id>.part inside app_cache_dir/downloads_tmp with symlink rejection, ActivePartGuard, 7-day age & 2 GiB quota",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-RECOVERY-AUTHORIZATION",
+			"name": "Fail-closed restart/resume authorization (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/album-downloads.svelte.ts"
+			],
+			"expected_behavior": "Never persists signed URLs; marks interrupted jobs needsSourceRefresh=true and rejects resume without active account & fresh authorized source",
+			"regression_tests": ["vitest: advanced-download-engine.test.ts"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-SERVICE-LIFECYCLE",
+			"name": "Idempotent foreground service & WakeLock lifecycle (OPEN-GRIND-ADVANCED-DOWNLOAD-ENGINE-029)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/security/MediaDownloadService.kt"
+			],
+			"expected_behavior": "Stops service and releases bounded WakeLock immediately when activeCount reaches 0 or onTimeout fires",
+			"regression_tests": ["android release compile"]
+		},
+		{
+			"id": "FIX-DOWNLOAD-STRONG-REPRESENTATION-VALIDATION",
+			"name": "Strict RFC 9110 strong ETag validation for HTTP Range continuation (OPEN-GRIND-DOWNLOAD-INTEGRITY-029.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/phase05/downloads.ts"
+			],
+			"expected_behavior": "Removes synthetic len|ct validator; requires matching quoted strong RFC 9110 ETags for any HTTP 206 byte append",
+			"regression_tests": [
+				"cargo test (engine-harness): integrity_0291_range_decisions_fail_closed",
+				"vitest: advanced-download-engine.test.ts"
+			]
+		},
+		{
+			"id": "FIX-DOWNLOAD-WEAK-VALIDATOR-SAFE-FALLBACK",
+			"name": "Fail-closed restart fallback on weak/missing validators (OPEN-GRIND-DOWNLOAD-INTEGRITY-029.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/phase05/downloads.ts"
+			],
+			"expected_behavior": "Discards unverified .part file and safely restarts from byte 0 whenever strong ETag is absent, weak (W/...), synthetic, or mismatched",
+			"regression_tests": [
+				"cargo test (engine-harness): integrity_0291_range_decisions_fail_closed",
+				"vitest: advanced-download-engine.test.ts (same-length different-media HTTP fixture)"
+			]
+		},
+		{
+			"id": "FIX-DOWNLOAD-PARTIAL-CHECKPOINT-INTEGRITY",
+			"name": "Persisted partial_sha256 checkpoint verification (OPEN-GRIND-DOWNLOAD-INTEGRITY-029.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/downloads/download-prefs.svelte.ts"
+			],
+			"expected_behavior": "Persists partialSha256 on Pause and verifies exact length + SHA-256 digest before continuation, detecting truncation and same-length tampering",
+			"regression_tests": [
+				"cargo test (engine-harness): integrity_0291_detects_same_length_tampering_and_truncation",
+				"vitest: advanced-download-engine.test.ts"
+			]
+		},
+		{
+			"id": "FIX-DOWNLOAD-HTTP-416-INTEGRITY",
+			"name": "Strict strong-validator + checkpoint check on HTTP 416 (OPEN-GRIND-DOWNLOAD-INTEGRITY-029.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/engine.rs",
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/phase05/downloads.ts"
+			],
+			"expected_behavior": "Never marks HTTP 416 complete based on matching length alone; requires matching strong ETag and valid checkpoint digest",
+			"regression_tests": [
+				"cargo test (engine-harness): integrity_0291_range_decisions_fail_closed",
+				"vitest: advanced-download-engine.test.ts"
+			]
+		},
+		{
+			"id": "FIX-DOWNLOAD-RESUME-CAPABILITY-ACCURACY",
+			"name": "Honest resume_mode and serverAcceptsRanges reporting (OPEN-GRIND-DOWNLOAD-INTEGRITY-029.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/lib/downloads/album-downloads.svelte.ts",
+				"src/lib/downloads/download-prefs.svelte.ts",
+				"src/lib/i18n/locales/en/settings.json",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/downloads/+page.svelte"
+			],
+			"expected_behavior": "Reports supportsRange=false and resumeMode=restart-no-strong-validator when upstream grindr::MediaStream exposes no strong ETag; UI never advertises restart recovery as verified Range resume",
+			"regression_tests": [
+				"vitest: advanced-download-engine.test.ts",
+				"svelte-check"
+			]
+		},
+		{
+			"id": "CF-ALBUM-EDIT-REDESIGN",
+			"name": "ReGrind-inspired Edit Album screen redesign (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumEditor.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumEditorHeader.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumRenameDialog.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/new/create-album-media.ts"
+			],
+			"expected_behavior": "Large rounded portrait cover left, ALBUM NAME + inline edit icon with UTF-8 255-byte rename dialog, privacy hint, items and updated timestamp, Shared with (N) pill button scrolling to inline shares section; My Albums displays usage/limit summary and HTTP 402/403 messages",
+			"regression_tests": [
+				"vitest: AlbumEditor.svelte.test.ts",
+				"vitest: AlbumEditorHeader.svelte.test.ts",
+				"vitest: album-management-031.test.ts"
+			]
+		},
+		{
+			"id": "CF-ALBUM-MEDIA-REORDER",
+			"name": "Portrait 3-column album media grid with hold-to-reorder and rollback (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/components/shared/MediaSlot.svelte",
+				"src/lib/components/shared/MediaSlotGrid.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumContentGrid.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumEditor.svelte"
+			],
+			"expected_behavior": "3-column aspect-3/4 grid with hold-to-reorder hint, accessible keyboard/tap reorder fallback, delete button hidden while dragging, confirmed media deletion, immediate reorder persistence via /v1/albums/{id}/content/order with rollback on failure",
+			"regression_tests": [
+				"vitest: AlbumEditor.svelte.test.ts",
+				"vitest: MediaSlotGrid.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-ALBUM-COVER-PRESENTATION",
+			"name": "Authoritative album cover badge presentation (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumContentGrid.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumEditor.svelte",
+				"src/lib/components/shared/MediaSlot.svelte"
+			],
+			"expected_behavior": "Marks first non-processing item with Cover badge; honestly explains server determines cover from first ready item (no fake local-only cover selector)",
+			"regression_tests": [
+				"vitest: AlbumEditor.svelte.test.ts",
+				"vitest: AlbumEditorHeader.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-ALBUM-SHARED-USERS-MANAGEMENT",
+			"name": "Inline Shared With recipients list with pagination and error state (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumSharesSection.svelte"
+			],
+			"expected_behavior": "Displays SHARED WITH (N) section below album grid with authorized profile avatars, display names, bounded 60-item pagination, and unavailable indicator instead of fabricated zero on API failure",
+			"regression_tests": [
+				"vitest: AlbumEditorHeader.svelte.test.ts",
+				"vitest: AlbumEditor.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-ALBUM-INDIVIDUAL-UNSHARE",
+			"name": "Confirmed individual album access withdrawal (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumSharesSection.svelte",
+				"src/lib/api/messaging/albums.ts"
+			],
+			"expected_behavior": "Requires explicit confirmation dialog before calling PUT /v1/albums/{id}/unshares; updates list and count only after confirmed server success; preserves row on failure",
+			"regression_tests": ["vitest: album-management-031.test.ts"]
+		},
+		{
+			"id": "CF-ALBUM-UNSHARE-ALL",
+			"name": "Bounded bulk Unshare All with partial-failure reporting (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/api/messaging/albums.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumSharesSection.svelte"
+			],
+			"expected_behavior": "Confirmation dialog states exact affected recipient count; executes bounded batches of 50; tracks and reports succeeded/failed/remaining counts accurately and refreshes authoritative server list on partial failure",
+			"regression_tests": ["vitest: album-management-031.test.ts"]
+		},
+		{
+			"id": "CF-ALBUM-SHARE-EXPIRATION-SELECTOR",
+			"name": "Album sharing duration selector mapped to server enum (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/model/messaging/albums.ts",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/album-share-actions.svelte.ts",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/ComposerAttachmentsMenu.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/tabs.ts"
+			],
+			"expected_behavior": "Floating Share album for... popup above duration trigger with ONE_DAY, ONE_HOUR, TEN_MINUTES, ONCE, INDEFINITE mapped directly to POST /v4/albums/{id}/shares; selection never auto-submits",
+			"regression_tests": [
+				"vitest: album-management-031.test.ts",
+				"vitest: ComposerAlbumsTab.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-ALBUM-COMPOSER-REDESIGN",
+			"name": "Conversation album composer rounded bottom-sheet redesign (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/ComposerAttachmentsMenu.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte"
+			],
+			"expected_behavior": "Horizontal portrait album carousel with selected accent border, duration selector, full-width Share Album button disabled until selection, preserves Media and Location tabs, drafts, and keeps sheet open on share failure",
+			"regression_tests": ["vitest: ComposerAlbumsTab.svelte.test.ts"]
+		},
+		{
+			"id": "CF-INBOX-ALBUMS-REDESIGN",
+			"name": "Inbox Messages/Albums tabs and 3-column received albums grid (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/chat/InboxViewTabs.svelte",
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte",
+				"src/routes/(protected)/chat/ConversationsList.svelte",
+				"src/lib/chat/phase02/inbox-controller.svelte.ts"
+			],
+			"expected_behavior": "Inbox header with Messages/Albums underline tabs preserving Archived/Locked/Select chats; 3-column portrait grid powered by POST /v3/pressie-albums/feed with NO paywall fallback, lazy thumbnails, bounded 24-tile pagination, distinct loading/refreshing/empty/network/auth/unavailable states",
+			"regression_tests": [
+				"vitest: album-management-031.test.ts",
+				"vitest: ConversationsList.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-INBOX-MY-ALBUMS-ENTRY",
+			"name": "Dashed My albums entry card in Inbox Albums grid (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte"
+			],
+			"expected_behavior": "First cell in Inbox Albums grid renders dashed rounded outline card with lock icon navigating to /settings/albums while preserving active Albums tab",
+			"regression_tests": ["vitest: album-management-031.test.ts"]
+		},
+		{
+			"id": "CF-INBOX-UNSEEN-ALBUM-INDICATOR",
+			"name": "Theme-aware unseen border for authoritative unread shared albums (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte",
+				"src/lib/albums/shared-albums-state.svelte.ts",
+				"src/lib/api/messaging/albums.ts"
+			],
+			"expected_behavior": "Uses theme border-primary token only when hasUnseenContent && albumViewable; clears via GET /v3/albums/{id}/view after authorized load succeeds",
+			"regression_tests": ["vitest: album-management-031.test.ts"]
+		},
+		{
+			"id": "FIX-ALBUM-ACCOUNT-LIFECYCLE-ISOLATION",
+			"name": "Account-scoped album feed, epoch guards, and block invalidation (OPEN-GRIND-ALBUM-MANAGEMENT-UI-031)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/albums/shared-albums-state.svelte.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/albums/album-editor/AlbumSharesSection.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/album-share-actions.svelte.ts",
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte"
+			],
+			"expected_behavior": "Binds shared album feed, shares list, and composer actions to accountEpoch/Generation; clears caches and drops in-flight responses on account switch, panic, or profile block; calls forgetAlbumSlides consistently across Inbox and Task 027",
+			"regression_tests": [
+				"vitest: album-management-031.test.ts",
+				"vitest: received-media-state.svelte.test.ts"
+			]
+		},
+		{
+			"id": "CF-DEMO-MODE-AVATAR-ONLY",
+			"name": "Avatar-only Demo Mode with deterministic local cartoon SVGs (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/demo-mode/cartoon-avatars.ts",
+				"src/lib/components/profile/UserAvatar.svelte",
+				"src/lib/components/profile/ProfileMiniCard.svelte"
+			],
+			"expected_behavior": "Replaces profile avatars across UserAvatar surfaces with deterministic local cartoon SVG portraits when demoModeStore.active is true; zero external requests; immediate restoration on disable",
+			"regression_tests": [
+				"vitest: ux-fixes-032.test.ts",
+				"vitest: UserAvatar.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-DEMO-MODE-CONSISTENT-AVATAR-REPLACEMENT",
+			"name": "Deterministic seeded cartoon avatar cache & BackdropBlur suppression (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/demo-mode/cartoon-avatars.ts",
+				"src/lib/components/profile/ProfileMiniCard.svelte"
+			],
+			"expected_behavior": "FNV-1a hash maps same mediaHash to identical illustrated avatar with bounded 256-entry cache and disables real photo BackdropBlur while Demo Mode is active",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "POLICY-DEMO-MODE-PRESERVE-CONTENT",
+			"name": "Demo Mode preserves display names, chat messages, and media (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/components/profile/UserAvatar.svelte",
+				"src/lib/i18n/locales/en/settings.json"
+			],
+			"expected_behavior": "Never replaces real display names, chat text, photos, videos, albums, or Right Now contents; displays explicit privacy disclosure in Settings",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "FIX-MEDIA-VIEWER-SAVE-X-MORE",
+			"name": "Restore contextual Save X more snackbar action in multi-item viewers (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/downloads/viewer-batch-helpers.ts",
+				"src/lib/util/photoswipe/download.ts",
+				"src/lib/util/photoswipe/photoswipe.css",
+				"src/lib/util/photoswipe/gallery-lightbox.ts",
+				"src/lib/components/album/album-lightbox.ts",
+				"src/routes/(protected)/chat/[conversationId]/received-media/received-media-viewer.ts",
+				"src/routes/(protected)/chat/[conversationId]/messages/message/ImageMessage.svelte",
+				"src/routes/(protected)/(navbar)/profile/[profileId]/ImageCarousel.svelte"
+			],
+			"expected_behavior": "Displays Save X more after accepted manual download in multi-item viewers (hidden on single-item viewers and when remaining is 0); enqueues remaining eligible items via Download Manager",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "FIX-MEDIA-BATCH-REMAINING-ELIGIBILITY",
+			"name": "Accurate remaining-eligible count and epoch-guarded batch enqueue (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/downloads/viewer-batch-helpers.ts",
+				"src/lib/util/photoswipe/download.ts",
+				"src/lib/components/album/album-lightbox.ts"
+			],
+			"expected_behavior": "Excludes current item, already-queued/active/completed duplicates, restricted/invalid items, and aborts obsolete actions after accountEpoch changes",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "CF-ACCOUNT-EMAIL-GUIDANCE-DIALOG",
+			"name": "Change Email official app guidance dialog (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte"
+			],
+			"expected_behavior": "Opens informative dialog directing user to official Grindr app and verified Help Center article; no unsupported email mutation API",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "CF-ACCOUNT-PASSWORD-GUIDANCE-DIALOG",
+			"name": "Change Password official app guidance dialog (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte"
+			],
+			"expected_behavior": "Opens informative dialog directing user to official Grindr password recovery and verified Help Center article; no credential collection",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "CF-ACCOUNT-DELETION-GUIDANCE-DIALOG",
+			"name": "Delete Account official app guidance dialog (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte"
+			],
+			"expected_behavior": "Distinguishes local account removal from permanent deletion, warns about active subscriptions, and links only to fixed official Help Center HTTPS URLs",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "POLICY-ACCOUNT-MUTATION-API-SAFETY",
+			"name": "No undocumented account mutation APIs or query-string credential leaks (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte"
+			],
+			"expected_behavior": "Allowlists fixed official HTTPS URLs via openExternalLink without account IDs, emails, tokens, or embedded WebView",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "POLICY-PLAY-PROTECT-EVIDENCE-INTEGRITY",
+			"name": "Honest Play Protect provenance recording policy (OPEN-GRIND-CONSOLIDATED-UX-FIXES-032)",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"docs/final-production-readiness/030/21_EXTERNAL_SECURITY_REPORT.md"
+			],
+			"expected_behavior": "Records user-supplied Play Protect scan as SCAN_RESULT_OBSERVED / ARTIFACT_PROVENANCE_UNVERIFIED when unlinked to a specific binary SHA-256; never attributes prior scans to new APKs",
+			"regression_tests": ["manual audit"]
+		},
+		{
+			"id": "FIX-DEMO-MODE-GLOBAL-OVERLAY-REMOVAL",
+			"name": "Remove global floating Demo Mode overlay banner (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": ["src/routes/(protected)/+layout.svelte"],
+			"expected_behavior": "Global floating Demo Mode/Preview/Exit banner completely removed; zero overlay spacing or replacement chips",
+			"regression_tests": ["grep: DemoModeBanner=0"]
+		},
+		{
+			"id": "POLICY-DEMO-MODE-DEVELOPER-TOGGLE-ONLY",
+			"name": "Demo Mode controlled solely via existing Settings toggle (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/+page.svelte",
+				"src/lib/components/profile/UserAvatar.svelte"
+			],
+			"expected_behavior": "No floating Demo Mode controls anywhere; avatar-only cartoon replacement remains toggled solely via Settings",
+			"regression_tests": ["vitest: ux-fixes-032.test.ts"]
+		},
+		{
+			"id": "FIX-ACCOUNT-SETTINGS-CONSISTENT-ROW-STYLING",
+			"name": "Consistent rounded container styling for Account Settings button rows (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte"
+			],
+			"expected_behavior": "Passes styling through Item.Root instead of overwriting props.class on button; all 6 rows share identical rounded-2xl border flex layout with destructive text on Delete account",
+			"regression_tests": ["vitest: album-stability-0321.test.ts"]
+		},
+		{
+			"id": "FIX-ACCOUNT-SETTINGS-CHEVRON-ALIGNMENT",
+			"name": "Right-aligned non-wrapping chevron layout in Account Settings (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte"
+			],
+			"expected_behavior": "Applies flex-nowrap with flex-1 Item.Content and shrink-0 Item.Actions so chevrons never wrap underneath labels",
+			"regression_tests": ["vitest: album-stability-0321.test.ts"]
+		},
+		{
+			"id": "FIX-INBOX-ALBUM-VIEWER-SWIPE-STABILITY",
+			"name": "Remove destructive refreshSlideContent during swipe transitions (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/components/album/album-lightbox.ts",
+				"src/lib/util/media-dimensions.ts"
+			],
+			"expected_behavior": "Removes afterInit/change refreshSlideContent teardown loop; relies on sizing.ts loadComplete for non-destructive lazy sizing; returns immediately when img.complete",
+			"regression_tests": [
+				"vitest: album-stability-0321.test.ts",
+				"vitest: album-lightbox.test.ts",
+				"vitest: album-reply-lightbox.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ALBUM-VIEWER-INSTANCE-ISOLATION",
+			"name": "Idempotent PhotoSwipe destroy and Back-gesture cleanup (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/util/photoswipe/index.ts",
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte"
+			],
+			"expected_behavior": "Removes leaked abort listener, guards destroyOnce(), deletes backGestureEventHandlers on destroy, and isolates viewerGeneration per album open",
+			"regression_tests": ["vitest: album-stability-0321.test.ts"]
+		},
+		{
+			"id": "FIX-ALBUM-SLIDE-IDENTITY-VALIDATION",
+			"name": "Deduplicate slide contentIds and validate finite positive dimensions (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/components/album/album-lightbox.ts"],
+			"expected_behavior": "Deduplicates contentIds, clamps index, rejects empty collections, validates finite positive width/height, and uses normalizedSlides consistently",
+			"regression_tests": ["vitest: album-stability-0321.test.ts"]
+		},
+		{
+			"id": "FIX-ALBUM-VIEWER-STALE-CALLBACK-PROTECTION",
+			"name": "Viewer lifecycle and accountEpoch guards on async album callbacks (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/components/album/album-lightbox.ts",
+				"src/routes/(protected)/chat/InboxAlbumsGrid.svelte"
+			],
+			"expected_behavior": "Checks !signal.aborted, !pswp.isDestroying, pswp.opener.isOpen, viewerGeneration, and isAccountEpochCurrent before mutating viewer state or refreshing failed slides",
+			"regression_tests": ["vitest: album-stability-0321.test.ts"]
+		},
+		{
+			"id": "FIX-ALBUM-MEDIA-RESOURCE-CLEANUP",
+			"name": "Eliminate duplicate full-image measurement fetches in album viewer (OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/components/album/album-lightbox.ts",
+				"src/lib/util/photoswipe/index.ts"
+			],
+			"expected_behavior": "Stops duplicate offscreen img decoding during swipe transitions and disposes aborted listeners immediately",
+			"regression_tests": ["vitest: album-lightbox.test.ts"]
+		},
+		{
+			"id": "FIX-ALBUM-COMPOSER-CARD-DIMENSIONS",
+			"name": "Full-width album tile sizing in responsive 3-column composer grid (OPEN-GRIND-ALBUM-COMPOSER-UI-FIX-031.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/lib/components/album/AlbumTile.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte"
+			],
+			"expected_behavior": "Adds w-full on AlbumTile button/anchor and replaces horizontal carousel wrapper div with direct 3-column responsive grid children (grid-cols-3, @max-grid3/albums-grid:grid-cols-2, bounded vertical scroll with data-vaul-no-drag) so single cards stay left-aligned without empty right-side space or size shifts on selection",
+			"regression_tests": [
+				"vitest: ComposerAlbumsTab.svelte.test.ts",
+				"vitest: AlbumTile.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ALBUM-COMPOSER-SELECTION-BORDER",
+			"name": "Single theme-accent inset selection border and subtle overlay (OPEN-GRIND-ALBUM-COMPOSER-UI-FIX-031.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/components/shared/SelectionOverlay.svelte",
+				"src/lib/components/shared/SelectionCheck.svelte",
+				"src/lib/components/album/AlbumTile.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte"
+			],
+			"expected_behavior": "Removes duplicate outer ring-2 wrapper border and uses subtle selectionVariant overlay (bg-primary/15 ring-2 ring-primary ring-inset) with theme-aware text-primary-foreground checkmark so covers remain clearly visible across Light, Dark, AMOLED, custom, and dynamic themes",
+			"regression_tests": [
+				"vitest: ComposerAlbumsTab.svelte.test.ts",
+				"vitest: AlbumTile.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ALBUM-COMPOSER-THUMBNAIL-CLIPPING",
+			"name": "Unified rounded card clipping and contrast-safe album name pill (OPEN-GRIND-ALBUM-COMPOSER-UI-FIX-031.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/lib/components/album/AlbumTile.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte"
+			],
+			"expected_behavior": "Passes rounded-xl directly to the authoritative AlbumTile button with overflow-hidden so cover image, inset selection border, overlay, badges, and bottom gradient scrim share exact card corners; applies border-white/15 text-white on dark media-pill badge for Light Mode readability",
+			"regression_tests": [
+				"vitest: ComposerAlbumsTab.svelte.test.ts",
+				"vitest: AlbumTile.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ALBUM-COMPOSER-BOTTOM-SHEET-SPACING",
+			"name": "Content-aware Album Sharing bottom sheet spacing and loading spinner (OPEN-GRIND-ALBUM-COMPOSER-UI-FIX-031.1)",
+			"status": "CODE_COMPLETE_PENDING_DEVICE_VERIFY",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/ComposerAttachmentsMenu.svelte",
+				"src/routes/(protected)/chat/[conversationId]/message-composer/attachments/albums/ComposerAlbumsTab.svelte"
+			],
+			"expected_behavior": "Removes redundant pb-24 stacked on top of MediaSheetBody pb-(--sheet-panel-padding-bottom), replacing it with pb-[calc(0.5rem+var(--control-growth,0px))], preserves floating Media/Albums/Location tab bar and Android safe-area insets, keeps account-switch invalidation active, and renders Spinner inside Share Album button while busy",
+			"regression_tests": ["vitest: ComposerAlbumsTab.svelte.test.ts"]
+		},
+		{
+			"id": "FIX-UPDATE-CHECK-FAILURE",
+			"category": "UPDATE_CENTER",
+			"name": "Distinct Update Check Error Classification",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-helpers.ts"
+			]
+		},
+		{
+			"id": "FIX-UPDATE-CACHE-SOURCE-ISOLATION",
+			"category": "UPDATE_CENTER",
+			"name": "Source-Isolated Update Caches (custom-fork vs upstream)",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/updates/changelog.ts"]
+		},
+		{
+			"id": "FIX-UPDATE-CHECK-TIMESTAMP",
+			"category": "UPDATE_CENTER",
+			"name": "Separate Last Successful Check and Last Failed Attempt Timestamps",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "MEDIUM",
+			"source_modules": [
+				"src/lib/updates/changelog.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte"
+			]
+		},
+		{
+			"id": "FIX-UPDATE-ASSET-SIGNATURE-VALIDATION",
+			"category": "UPDATE_CENTER",
+			"name": "ARM64 Asset, Draft Filtering, Source Prefix and Signature Validation",
+			"status": "CODE_COMPLETE_PENDING_CUSTOM_MINISIGN_KEY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src-tauri/src/api/update/verify.rs"
+			]
+		},
+		{
+			"id": "CF-DEVELOPER-OFFICIAL-UPDATE-SOURCE",
+			"category": "UPDATE_CENTER",
+			"name": "Developer Settings Official Open Grind Release Monitoring",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src-tauri/src/phase05/mod.rs"
+			]
+		},
+		{
+			"id": "CF-SEPARATE-CUSTOM-PUBLIC-UPDATE-SOURCE",
+			"category": "UPDATE_CENTER",
+			"name": "Public Custom Open Grind Update Page under Settings > Advanced > Update",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/custom-update/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/storage/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/subpage-routes.ts"
+			]
+		},
+		{
+			"id": "FIX-OFFICIAL-CUSTOM-UPDATE-CACHE-ISOLATION",
+			"category": "UPDATE_CENTER",
+			"name": "v3 Isolated Official vs Custom Update Caches and Legacy Migration",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/updates/changelog.ts"]
+		},
+		{
+			"id": "POLICY-OFFICIAL-RELEASE-REFERENCE-ONLY",
+			"category": "POLICY",
+			"name": "Official Upstream Releases Are Reference-Only and Never Installed Over Custom Builds",
+			"status": "ENFORCED",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-helpers.ts"
+			]
+		},
+		{
+			"id": "FIX-ACCOUNT-DIALOG-MODAL-FIRST-BACK",
+			"category": "NAVIGATION_FIX",
+			"name": "Modal-First Back Registration for Dialog.Root and Account Guidance Dialogs",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/components/ui/dialog/dialog.svelte",
+				"src/lib/components/ui/command/command-dialog.svelte",
+				"src/lib/components/ui/responsive-dialog/responsive-dialog.svelte",
+				"src/routes/(protected)/(navbar)/settings/(me)/LinkItem.svelte"
+			],
+			"regression_tests": [
+				"src/lib/components/ui/dialog/dialog.svelte.test.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ACCOUNT-DIALOG-SINGLE-BACK-CONSUMPTION",
+			"category": "NAVIGATION_FIX",
+			"name": "Single-Event Back Consumption and App Lock Guard in Android Back Progress Callback",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/components/ui/dialog/dialog.svelte",
+				"src-tauri/gen/android/app/src/main/java/org/opengrind/AppActivity.kt"
+			],
+			"regression_tests": [
+				"src/lib/components/ui/dialog/dialog.svelte.test.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts",
+				"src/lib/platform/system-back-gesture.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ACCOUNT-DIALOG-ROUTE-PRESERVATION",
+			"category": "NAVIGATION_FIX",
+			"name": "Preserve Account Settings Route and Focus Restoration Across Dialog Dismissal",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte"
+			],
+			"regression_tests": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts",
+				"src/lib/demo-mode/ux-fixes-032.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ACCOUNT-DIALOG-TRANSITION-STABILITY",
+			"category": "NAVIGATION_FIX",
+			"name": "Keep Dialog Mounted Through Exit Animation with Pointer-Events Guard on Closed Overlays",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte",
+				"src/lib/components/ui/dialog/dialog-overlay.svelte",
+				"src/lib/components/ui/dialog/dialog-content.svelte"
+			],
+			"regression_tests": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-ACCOUNT-DIALOG-RESPONSIVE-ACTIONS",
+			"category": "UI_LAYOUT",
+			"name": "Responsive Horizontal Close and Open Help Center Action Row in Account Guidance Dialogs",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/AccountGuidanceDialog.svelte"
+			],
+			"regression_tests": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts"
+			]
+		}
+	]
+}

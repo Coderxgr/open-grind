@@ -1,0 +1,107 @@
+{
+	"schema_version": "1.0.0",
+	"project": "Open Grind Android",
+	"remotes": {
+		"origin": "ssh://git@git.opengrind.org/Coderx/open-grind.git",
+		"origin_read_only": true,
+		"upstream": "https://git.opengrind.org/open-grind/open-grind",
+		"upstream_read_only": true,
+		"upstream_default_branch": "main"
+	},
+	"schedule": {
+		"timezone": "Asia/Kolkata",
+		"upstream_check_times_ist": ["00:00", "06:00", "12:00", "18:00"],
+		"daily_summary_time_ist": "21:00",
+		"persistent_missed_run_recovery": true,
+		"systemd_scope": "user"
+	},
+	"integration": {
+		"branch_prefix": "integration/upstream-",
+		"auto_commit": false,
+		"auto_push": false,
+		"auto_promote_stable": false,
+		"forbid_force_push": true,
+		"forbid_hard_reset": true,
+		"forbid_blanket_ours_or_theirs": true,
+		"require_approved_checkpoint_before_real_merge": true,
+		"detect_history_rewrite": true,
+		"min_free_disk_mb": 2048
+	},
+	"retention": {
+		"max_logs": 60,
+		"max_reports": 120,
+		"max_outbox_history": 500,
+		"max_backups": 10
+	},
+	"retries": {
+		"git_fetch_max_attempts": 3,
+		"git_fetch_backoff_seconds": [10, 30, 60],
+		"telegram_max_attempts": 6,
+		"telegram_base_backoff_seconds": 30,
+		"telegram_max_backoff_seconds": 3600,
+		"blocker_reminder_interval_hours": 24
+	},
+	"risk_classification": {
+		"HIGH": [
+			"src-tauri/Cargo.toml",
+			"src-tauri/Cargo.lock",
+			"src-tauri/tauri.conf.json",
+			"src-tauri/src/pin_support.rs",
+			"src-tauri/src/storage/",
+			"src-tauri/src/api/",
+			"src-tauri/src/media/",
+			"src-tauri/src/photo/",
+			"src-tauri/src/backup_exclusion.rs",
+			"src-tauri/src/disguise/",
+			"src-tauri/src/push_poll/",
+			"src-tauri/src/push_relay/",
+			"src-tauri/android-logic/",
+			"src/lib/api/current-session.ts",
+			"src/lib/api/browse/hides.ts",
+			"src/lib/location/",
+			"src/routes/auth/",
+			"ci/sign-release.sh",
+			"deny.toml",
+			"docs/lib/openapi.json"
+		],
+		"MODERATE": [
+			"package.json",
+			"bun.lock",
+			"src/lib/grid/",
+			"src/lib/chat/",
+			"src/lib/app-data/",
+			"src/routes/(protected)/settings/",
+			"src/lib/components/",
+			".forgejo/workflows/",
+			".github/workflows/",
+			"scripts/"
+		],
+		"LOW": [
+			"docs/",
+			"src/lib/i18n/",
+			"fastlane/metadata/",
+			"ci/aur/",
+			"ci/linux/",
+			"README.md",
+			"CONTRIBUTING.md"
+		]
+	},
+	"security_tools_windows_ci": [
+		"gitleaks",
+		"trivy",
+		"semgrep",
+		"osv-scanner",
+		"cargo audit",
+		"cargo deny",
+		"bun audit"
+	],
+	"approval_boundaries": [
+		"git_commit_checkpoint",
+		"git_push_remote",
+		"stable_branch_promotion",
+		"version_name_or_code_change",
+		"production_signing",
+		"release_tag_publication",
+		"apk_publication"
+	]
+}

@@ -225,7 +225,9 @@
 		if (albums === null || profileId === null || locked) return;
 		if (invalidateIfStaleAccount()) return;
 		const target = profileId;
-		const albumById = new Map(albums.map((album) => [album.albumId, album]));
+		const albumById = new Map(
+			albums.map((album) => [album.albumId, album]),
+		);
 		const albumIds = selected.values().filter((albumId) => {
 			const album = albumById.get(albumId);
 			return (
@@ -249,18 +251,18 @@
 			}
 			return;
 		}
-		void shareBatch({
-			albumIds,
-			targetProfileId: target,
-			chosenExpiry,
-		});
+		void shareBatch({ albumIds, targetProfileId: target, chosenExpiry });
 	}
 </script>
 
 <div class="flex flex-col gap-3">
 	{#if error !== null}
 		<div class="flex py-8">
-			<ApiErrorDisplay {error} onRetry={() => void load()} class="m-auto" />
+			<ApiErrorDisplay
+				{error}
+				onRetry={() => void load()}
+				class="m-auto"
+			/>
 		</div>
 	{:else if albums === null}
 		<div class="@container/albums-grid">

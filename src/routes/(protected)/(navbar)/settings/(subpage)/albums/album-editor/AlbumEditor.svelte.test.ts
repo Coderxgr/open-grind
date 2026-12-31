@@ -65,7 +65,10 @@ function item({
 	};
 }
 
-function renderEditor(content: AlbumContent[], albumName: string | null = "Studio") {
+function renderEditor(
+	content: AlbumContent[],
+	albumName: string | null = "Studio",
+) {
 	return render(AlbumEditor, {
 		props: {
 			album: {
@@ -114,7 +117,9 @@ describe("album editor (Task 031)", () => {
 		});
 		renderEditor([item({ contentId: 1 })], "Studio");
 
-		await fireEvent.click(screen.getByRole("button", { name: "Rename album" }));
+		await fireEvent.click(
+			screen.getByRole("button", { name: "Rename album" }),
+		);
 		const input = screen.getByRole("textbox", { name: "Album name" });
 		await fireEvent.input(input, { target: { value: "Beach 🌊" } });
 		await fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -125,16 +130,16 @@ describe("album editor (Task 031)", () => {
 				albumName: "Beach 🌊",
 			}),
 		);
-		await waitFor(() =>
-			expect(screen.getByText("Beach 🌊")).toBeTruthy(),
-		);
+		await waitFor(() => expect(screen.getByText("Beach 🌊")).toBeTruthy());
 	});
 
 	it("preserves original album name when rename fails", async () => {
 		api.renameAlbum.mockRejectedValue(new Error("offline"));
 		renderEditor([item({ contentId: 1 })], "Studio");
 
-		await fireEvent.click(screen.getByRole("button", { name: "Rename album" }));
+		await fireEvent.click(
+			screen.getByRole("button", { name: "Rename album" }),
+		);
 		const input = screen.getByRole("textbox", { name: "Album name" });
 		await fireEvent.input(input, { target: { value: "New name" } });
 		await fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -152,7 +157,9 @@ describe("album editor (Task 031)", () => {
 		renderEditor([item({ contentId: 1 }), item({ contentId: 2 })]);
 
 		await fireEvent.click(
-			screen.getByRole("button", { name: "Remove album photo in slot 1" }),
+			screen.getByRole("button", {
+				name: "Remove album photo in slot 1",
+			}),
 		);
 		expect(api.deleteAlbumContent).not.toHaveBeenCalled();
 		expect(screen.getByText("Delete this photo?")).toBeTruthy();
@@ -186,7 +193,9 @@ describe("album editor (Task 031)", () => {
 		]);
 
 		await fireEvent.click(
-			screen.getByRole("button", { name: "Remove album video in slot 2" }),
+			screen.getByRole("button", {
+				name: "Remove album video in slot 2",
+			}),
 		);
 		await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 

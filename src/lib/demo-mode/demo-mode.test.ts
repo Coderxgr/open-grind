@@ -15,11 +15,10 @@ describe("Demo Mode isolation (DEMO-01..18)", () => {
 		expect(demoModeStore.phrases.length).toBe(5);
 		expect(demoModeStore.locations.length).toBe(3);
 
-		const beforeCount =
-			demoModeStore.conversations[0]!.messages.length;
-		expect(demoModeStore.sendLocalMessage("sample-p1", "Hello local!")).toBe(
-			true,
-		);
+		const beforeCount = demoModeStore.conversations[0]!.messages.length;
+		expect(
+			demoModeStore.sendLocalMessage("sample-p1", "Hello local!"),
+		).toBe(true);
 		expect(demoModeStore.conversations[0]!.messages.length).toBe(
 			beforeCount + 1,
 		);

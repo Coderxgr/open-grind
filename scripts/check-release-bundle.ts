@@ -69,7 +69,10 @@ async function appSourceText(): Promise<string> {
 	const texts: string[] = [];
 	for await (const path of new Bun.Glob(APP_SOURCES).scan(SOURCE_DIR)) {
 		const absolute = join(SOURCE_DIR, path);
-		if (!absolute.startsWith(`${DEMO_DIR}${sep}`) && !TEST_ONLY.test(path)) {
+		if (
+			!absolute.startsWith(`${DEMO_DIR}${sep}`) &&
+			!TEST_ONLY.test(path)
+		) {
 			texts.push(await Bun.file(absolute).text());
 		}
 	}

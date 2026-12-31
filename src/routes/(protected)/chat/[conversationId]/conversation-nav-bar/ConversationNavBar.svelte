@@ -15,10 +15,8 @@
 	let {
 		onToggleSearch,
 		onOpenReceivedMedia,
-	}: {
-		onToggleSearch?: () => void;
-		onOpenReceivedMedia?: () => void;
-	} = $props();
+	}: { onToggleSearch?: () => void; onOpenReceivedMedia?: () => void } =
+		$props();
 
 	const conversationState = $derived(getConversationState()());
 </script>

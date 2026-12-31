@@ -34,10 +34,7 @@ export const MAX_PBKDF2_ITERATIONS = 2_000_000;
 export const MIN_BACKUP_PASSWORD_LEN = 12;
 export const MAX_BACKUP_FILE_BYTES = 8 * 1024 * 1024; // 8 MiB safety bound
 
-export type BackupCategoryKey =
-	| "settings"
-	| "savedLocations"
-	| "savedPhrases";
+export type BackupCategoryKey = "settings" | "savedLocations" | "savedPhrases";
 export type RestoreConflictMode = "merge" | "replace";
 
 const FORBIDDEN_BACKUP_KEYS = new Set([
@@ -86,10 +83,7 @@ export const portableAppearanceSchema = z.object({
 	themeSource: z.enum(["preset", "dynamic", "custom"]).optional(),
 	themePresetId: z.string().max(64).optional(),
 	activeCustomThemeId: z.string().max(128).nullable().optional(),
-	customThemes: z
-		.array(customThemeSchema)
-		.max(MAX_CUSTOM_THEMES)
-		.optional(),
+	customThemes: z.array(customThemeSchema).max(MAX_CUSTOM_THEMES).optional(),
 	dynamicColorsEnabled: z.boolean().optional(),
 	navBarStyle: z.enum(["floating", "docked"]).optional(),
 	navTabOrder: z
@@ -378,9 +372,7 @@ export function availableCategoriesOf(
 ): Record<BackupCategoryKey, boolean> {
 	if (result.kind === "legacy-unencrypted") {
 		return {
-			settings: Boolean(
-				result.payload.appearance || result.payload.grid,
-			),
+			settings: Boolean(result.payload.appearance || result.payload.grid),
 			savedLocations: false,
 			savedPhrases: false,
 		};
@@ -388,17 +380,15 @@ export function availableCategoriesOf(
 	const p = result.payload;
 	const hasSettings = Boolean(
 		p.categories.settings ||
-			p.appearance ||
-			p.grid ||
-			p.appSettings ||
-			p.savedPhrasePrefs ||
-			p.downloadPrefs ||
-			p.privacyPrefs,
+		p.appearance ||
+		p.grid ||
+		p.appSettings ||
+		p.savedPhrasePrefs ||
+		p.downloadPrefs ||
+		p.privacyPrefs,
 	);
 	const hasLocations = Boolean(p.categories.savedLocations || p.places);
-	const hasPhrases = Boolean(
-		p.categories.savedPhrases || p.savedPhrases,
-	);
+	const hasPhrases = Boolean(p.categories.savedPhrases || p.savedPhrases);
 	return {
 		settings: hasSettings,
 		savedLocations: hasLocations,
@@ -444,11 +434,7 @@ export function resolveRestoredLocations({
 			added += 1;
 		}
 	}
-	return {
-		next: enforceRecentLimit(merged),
-		added,
-		skippedDuplicates,
-	};
+	return { next: enforceRecentLimit(merged), added, skippedDuplicates };
 }
 
 /** Deterministic Saved Phrases merge/replace preserving Unicode, emoji, multiline, and limits. */

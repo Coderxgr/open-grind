@@ -162,77 +162,81 @@
 	/>
 {/if}
 {#if isBlockedSync}
-	<Card.Content class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
+	<Card.Content
+		class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"
+	>
 		<p class="text-center text-sm text-muted-foreground">
 			{t("chat.conversation.unavailable")}
 		</p>
 		<Button
 			type="button"
 			variant="secondary"
-			onclick={() => returnTo(resolvePostBlockDestination(earlierPathnames()))}
+			onclick={() =>
+				returnTo(resolvePostBlockDestination(earlierPathnames()))}
 		>
 			{t("shell.backLink.a11y.label")}
 		</Button>
 	</Card.Content>
 {:else}
-<ChatNavBar
-	onOpenReceivedMedia={blockedByLock || !conversationState.profile
-		? undefined
-		: () => (receivedMediaOpen = true)}
-	onToggleSearch={blockedByLock
-		? undefined
-		: () => (searchOpen = !searchOpen)}
-/>
-<Card.Content
-	class="relative flex min-h-0 flex-1 flex-col p-0"
-	{@attach followSoftKeyboard}
->
-	{#if blockedByLock}
-		<LockedChatsGate />
-	{:else}
-		{#if searchOpen}
-			<InChatSearchBar
-				messages={searchableMessages}
-				hasMore={conversationState.pageKey !== null}
-				onLoadOneOlderPage={() => conversationState.loadMore()}
-				onClose={() => (searchOpen = false)}
-			/>
-		{/if}
-		{#if childSafetyReportShown() && conversationState.profile}
-			{@const profileId = conversationState.profile.profileId}
-			<div
-				data-slot="child-safety-bar"
-				class="absolute inset-x-0 top-(--chat-header-height) z-10 px-4 pt-2"
-			>
-				<ChildSafetyReportButton
-					onclick={() => (childSafetyReportOpen = true)}
+	<ChatNavBar
+		onOpenReceivedMedia={blockedByLock || !conversationState.profile
+			? undefined
+			: () => (receivedMediaOpen = true)}
+		onToggleSearch={blockedByLock
+			? undefined
+			: () => (searchOpen = !searchOpen)}
+	/>
+	<Card.Content
+		class="relative flex min-h-0 flex-1 flex-col p-0"
+		{@attach followSoftKeyboard}
+	>
+		{#if blockedByLock}
+			<LockedChatsGate />
+		{:else}
+			{#if searchOpen}
+				<InChatSearchBar
+					messages={searchableMessages}
+					hasMore={conversationState.pageKey !== null}
+					onLoadOneOlderPage={() => conversationState.loadMore()}
+					onClose={() => (searchOpen = false)}
 				/>
-			</div>
-			<ReportSheet
-				bind:open={childSafetyReportOpen}
-				target={{ kind: "message", profileId }}
-				initialReason="UNDERAGE"
+			{/if}
+			{#if childSafetyReportShown() && conversationState.profile}
+				{@const profileId = conversationState.profile.profileId}
+				<div
+					data-slot="child-safety-bar"
+					class="absolute inset-x-0 top-(--chat-header-height) z-10 px-4 pt-2"
+				>
+					<ChildSafetyReportButton
+						onclick={() => (childSafetyReportOpen = true)}
+					/>
+				</div>
+				<ReportSheet
+					bind:open={childSafetyReportOpen}
+					target={{ kind: "message", profileId }}
+					initialReason="UNDERAGE"
+				/>
+			{/if}
+			<ConversationMessages
+				{composerHeight}
+				lockHintShowing={composer?.lockHintShowing() ?? false}
+			/>
+			<MessageComposer
+				bind:this={composer}
+				conversationId={conversationState.conversationId}
+				onSend={(drafts: MessageDraft[]) =>
+					conversationState.send(drafts)}
+				disabled={conversationState.loading ||
+					conversationState.error !== null}
+				replyTo={conversationState.replyTo}
+				onCancelReply={() => conversationState.clearReplyTo()}
+				{leaving}
+				bind:height={composerHeight}
+			/>
+			<ReceivedMediaSheet
+				bind:open={receivedMediaOpen}
+				{conversationState}
 			/>
 		{/if}
-		<ConversationMessages
-			{composerHeight}
-			lockHintShowing={composer?.lockHintShowing() ?? false}
-		/>
-		<MessageComposer
-			bind:this={composer}
-			conversationId={conversationState.conversationId}
-			onSend={(drafts: MessageDraft[]) => conversationState.send(drafts)}
-			disabled={conversationState.loading ||
-				conversationState.error !== null}
-			replyTo={conversationState.replyTo}
-			onCancelReply={() => conversationState.clearReplyTo()}
-			{leaving}
-			bind:height={composerHeight}
-		/>
-		<ReceivedMediaSheet
-			bind:open={receivedMediaOpen}
-			{conversationState}
-		/>
-	{/if}
-</Card.Content>
+	</Card.Content>
 {/if}

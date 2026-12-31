@@ -38,6 +38,19 @@ export interface DeveloperAppInfo {
 	grindrVersion: string;
 }
 
+export type ReleaseSource = "custom-fork" | "upstream";
+
+export type UpdateErrorCode =
+	| "network-error"
+	| "repository-unavailable"
+	| "auth-required"
+	| "rate-limited"
+	| "invalid-metadata"
+	| "incompatible-asset"
+	| "signature-mismatch"
+	| "server-error"
+	| "check-failed";
+
 export interface CachedUpdateInfo {
 	checkedAt: number;
 	currentVersion: string | null;
@@ -49,13 +62,14 @@ export interface CachedUpdateInfo {
 	apkName?: string | null;
 	grindrVersion?: string | null;
 	grindrVersionByTag?: Record<string, string>;
-	releaseSource?: "upstream" | "custom-fork";
+	releaseSource?: ReleaseSource;
 	releaseUrl?: string | null;
 	notes: string | null;
 	channel: "stable" | "prerelease" | "dev";
 	releases?: ReleaseEntry[];
 	lastAttemptAt?: number | null;
 	lastAttemptFailed?: boolean;
+	lastErrorCode?: UpdateErrorCode | null;
 }
 
 export interface OfficialReleaseSummary {
@@ -138,7 +152,113 @@ export function compareVersions(a: string, b: string): number {
 	return aBase.localeCompare(bBase, undefined, { numeric: true });
 }
 
-const CACHE_KEY = "opengrind.developer.lastUpdateCheck.v1";
+const LEGACY_CACHE_KEY = "opengrind.developer.lastUpdateCheck.v1";
+const LEGACY_V2_CACHE_KEYS: Record<ReleaseSource, string> = {
+	"custom-fork": "opengrind.updater.cache.custom-fork.v2",
+	upstream: "opengrind.updater.cache.upstream.v2",
+};
+
+export const CUSTOM_CACHE_KEY = "opengrind.updater.cache.custom.v3";
+export const OFFICIAL_CACHE_KEY = "opengrind.updater.cache.official.v3";
+
+const CACHE_KEYS: Record<ReleaseSource, string> = {
+	"custom-fork": CUSTOM_CACHE_KEY,
+	upstream: OFFICIAL_CACHE_KEY,
+};
+
+export const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+export const AUTO_RETRY_BACKOFF_MS = 5 * 60 * 1000;
+
+function cacheKeyFor(source: ReleaseSource): string {
+	return CACHE_KEYS[source];
+}
+
+function parseCachedUpdateInfo(
+	raw: string,
+	expectedSource: ReleaseSource,
+): CachedUpdateInfo | null {
+	try {
+		const parsed = JSON.parse(raw) as Partial<CachedUpdateInfo>;
+		if (typeof parsed.checkedAt !== "number") return null;
+		const parsedSource: ReleaseSource =
+			parsed.releaseSource === "custom-fork" ? "custom-fork" : "upstream";
+		if (parsedSource !== expectedSource) return null;
+		return {
+			checkedAt: parsed.checkedAt,
+			currentVersion:
+				typeof parsed.currentVersion === "string"
+					? parsed.currentVersion
+					: null,
+			available: Boolean(parsed.available),
+			releaseVersion:
+				typeof parsed.releaseVersion === "string"
+					? parsed.releaseVersion
+					: null,
+			releaseDate:
+				typeof parsed.releaseDate === "string"
+					? parsed.releaseDate
+					: null,
+			downloadSizeBytes:
+				typeof parsed.downloadSizeBytes === "number"
+					? parsed.downloadSizeBytes
+					: null,
+			apkIsArm64:
+				typeof parsed.apkIsArm64 === "boolean"
+					? parsed.apkIsArm64
+					: undefined,
+			apkName: typeof parsed.apkName === "string" ? parsed.apkName : null,
+			grindrVersion:
+				typeof parsed.grindrVersion === "string"
+					? parsed.grindrVersion
+					: null,
+			grindrVersionByTag:
+				parsed.grindrVersionByTag &&
+				typeof parsed.grindrVersionByTag === "object" &&
+				!Array.isArray(parsed.grindrVersionByTag)
+					? Object.fromEntries(
+							Object.entries(parsed.grindrVersionByTag).filter(
+								(pair): pair is [string, string] =>
+									typeof pair[1] === "string",
+							),
+						)
+					: undefined,
+			releaseSource: expectedSource,
+			releaseUrl:
+				typeof parsed.releaseUrl === "string"
+					? parsed.releaseUrl
+					: null,
+			notes: typeof parsed.notes === "string" ? parsed.notes : null,
+			channel:
+				parsed.channel === "stable" ||
+				parsed.channel === "prerelease" ||
+				parsed.channel === "dev"
+					? parsed.channel
+					: "stable",
+			releases: Array.isArray(parsed.releases)
+				? parsed.releases
+				: undefined,
+			lastAttemptAt:
+				typeof parsed.lastAttemptAt === "number"
+					? parsed.lastAttemptAt
+					: null,
+			lastAttemptFailed: Boolean(parsed.lastAttemptFailed),
+			lastErrorCode:
+				parsed.lastErrorCode === "network-error" ||
+				parsed.lastErrorCode === "repository-unavailable" ||
+				parsed.lastErrorCode === "auth-required" ||
+				parsed.lastErrorCode === "rate-limited" ||
+				parsed.lastErrorCode === "invalid-metadata" ||
+				parsed.lastErrorCode === "incompatible-asset" ||
+				parsed.lastErrorCode === "signature-mismatch" ||
+				parsed.lastErrorCode === "server-error" ||
+				parsed.lastErrorCode === "check-failed"
+					? parsed.lastErrorCode
+					: null,
+		};
+	} catch {
+		return null;
+	}
+}
 
 export function deriveReleaseChannel(
 	versionName: string,
@@ -205,85 +325,81 @@ export function parseReleaseNotes(
 	return result;
 }
 
-export function loadCachedUpdateCheck(): CachedUpdateInfo | null {
+export function loadCachedUpdateCheck(
+	source: ReleaseSource = "custom-fork",
+): CachedUpdateInfo | null {
 	try {
-		const raw = globalThis.localStorage?.getItem(CACHE_KEY);
-		if (!raw) return null;
-		const parsed = JSON.parse(raw) as Partial<CachedUpdateInfo>;
-		if (typeof parsed.checkedAt !== "number") return null;
-		return {
-			checkedAt: parsed.checkedAt,
-			currentVersion:
-				typeof parsed.currentVersion === "string"
-					? parsed.currentVersion
-					: null,
-			available: Boolean(parsed.available),
-			releaseVersion:
-				typeof parsed.releaseVersion === "string"
-					? parsed.releaseVersion
-					: null,
-			releaseDate:
-				typeof parsed.releaseDate === "string"
-					? parsed.releaseDate
-					: null,
-			downloadSizeBytes:
-				typeof parsed.downloadSizeBytes === "number"
-					? parsed.downloadSizeBytes
-					: null,
-			apkIsArm64:
-				typeof parsed.apkIsArm64 === "boolean"
-					? parsed.apkIsArm64
-					: undefined,
-			apkName:
-				typeof parsed.apkName === "string" ? parsed.apkName : null,
-			grindrVersion:
-				typeof parsed.grindrVersion === "string"
-					? parsed.grindrVersion
-					: null,
-			grindrVersionByTag:
-				parsed.grindrVersionByTag &&
-				typeof parsed.grindrVersionByTag === "object" &&
-				!Array.isArray(parsed.grindrVersionByTag)
-					? Object.fromEntries(
-							Object.entries(parsed.grindrVersionByTag).filter(
-								(pair): pair is [string, string] =>
-									typeof pair[1] === "string",
-							),
-						)
-					: undefined,
-			releaseSource:
-				parsed.releaseSource === "custom-fork"
-					? "custom-fork"
-					: "upstream",
-			releaseUrl:
-				typeof parsed.releaseUrl === "string"
-					? parsed.releaseUrl
-					: null,
-			notes: typeof parsed.notes === "string" ? parsed.notes : null,
-			channel:
-				parsed.channel === "stable" ||
-				parsed.channel === "prerelease" ||
-				parsed.channel === "dev"
-					? parsed.channel
-					: "stable",
-			releases: Array.isArray(parsed.releases)
-				? parsed.releases
-				: undefined,
-			lastAttemptAt:
-				typeof parsed.lastAttemptAt === "number"
-					? parsed.lastAttemptAt
-					: null,
-			lastAttemptFailed: Boolean(parsed.lastAttemptFailed),
-		};
+		const storage = globalThis.localStorage;
+		if (!storage) return null;
+		const key = cacheKeyFor(source);
+		const raw = storage.getItem(key);
+		if (raw) {
+			const parsed = parseCachedUpdateInfo(raw, source);
+			if (parsed) return parsed;
+			// Purge corrupt or cross-source entries stored under this key.
+			storage.removeItem(key);
+		}
+		// Migrate v2 source-isolated cache ONLY when its embedded source strictly matches.
+		const legacyV2Key = LEGACY_V2_CACHE_KEYS[source];
+		const legacyV2 = storage.getItem(legacyV2Key);
+		if (legacyV2) {
+			const migratedV2 = parseCachedUpdateInfo(legacyV2, source);
+			storage.removeItem(legacyV2Key);
+			if (migratedV2) {
+				storage.setItem(key, JSON.stringify(migratedV2));
+				return migratedV2;
+			}
+		}
+		// Migrate legacy shared v1 cache ONLY if its source strictly matches;
+		// never cross-contaminate official and custom release views.
+		const legacy = storage.getItem(LEGACY_CACHE_KEY);
+		if (!legacy) return null;
+		const migrated = parseCachedUpdateInfo(legacy, source);
+		if (migrated) {
+			storage.setItem(key, JSON.stringify(migrated));
+			storage.removeItem(LEGACY_CACHE_KEY);
+			return migrated;
+		}
+		const otherSource: ReleaseSource =
+			source === "upstream" ? "custom-fork" : "upstream";
+		const otherMigrated = parseCachedUpdateInfo(legacy, otherSource);
+		if (otherMigrated) {
+			storage.setItem(
+				cacheKeyFor(otherSource),
+				JSON.stringify(otherMigrated),
+			);
+		}
+		storage.removeItem(LEGACY_CACHE_KEY);
+		return null;
 	} catch {
 		return null;
 	}
 }
 
-export function saveCachedUpdateCheck(info: CachedUpdateInfo): void {
+export function saveCachedUpdateCheck(
+	info: CachedUpdateInfo,
+	source?: ReleaseSource,
+): void {
 	try {
-		globalThis.localStorage?.setItem(CACHE_KEY, JSON.stringify(info));
+		const targetSource: ReleaseSource =
+			source ?? info.releaseSource ?? "custom-fork";
+		globalThis.localStorage?.setItem(
+			cacheKeyFor(targetSource),
+			JSON.stringify({ ...info, releaseSource: targetSource }),
+		);
 	} catch {
 		// Non-fatal; keep live UI state active.
 	}
+}
+
+export function isUpdateCacheStale(
+	cache: CachedUpdateInfo | null,
+	now: number,
+	maxAgeMs: number = SIX_HOURS_MS,
+): boolean {
+	if (!cache || cache.checkedAt <= 0) return true;
+	if (cache.lastAttemptFailed && cache.lastAttemptAt) {
+		if (now - cache.lastAttemptAt < AUTO_RETRY_BACKOFF_MS) return false;
+	}
+	return now - cache.checkedAt >= maxAgeMs;
 }

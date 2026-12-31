@@ -7,7 +7,6 @@
 
 	import * as Dialog from "#lib/components/ui/dialog/index.ts";
 	import { t } from "#lib/i18n/index.ts";
-	import { dismissOnBackGesture } from "#lib/platform/back-gesture-event.svelte.ts";
 	import { cn, type WithoutChildrenOrChild } from "#lib/util/utils.ts";
 	import Command from "./command.svelte";
 
@@ -31,8 +30,6 @@
 			showCloseButton?: boolean;
 			class?: string;
 		} = $props();
-
-	dismissOnBackGesture({ active: () => open, dismiss: () => (open = false) });
 </script>
 
 <Dialog.Root bind:open {...restProps}>

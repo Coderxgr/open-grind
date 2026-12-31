@@ -8,9 +8,7 @@ const transport = vi.hoisted(() => ({
 	uploadFileRest: vi.fn(),
 }));
 
-const lightboxMocks = vi.hoisted(() => ({
-	forgetAlbumSlides: vi.fn(),
-}));
+const lightboxMocks = vi.hoisted(() => ({ forgetAlbumSlides: vi.fn() }));
 
 vi.mock("#lib/api/transport.ts", () => transport);
 vi.mock("#lib/components/album/album-lightbox.ts", () => lightboxMocks);
@@ -72,9 +70,9 @@ describe("OPEN-GRIND-ALBUM-MANAGEMENT-UI-031 model and API", () => {
 		expect(albumNameByteLength("🌊")).toBe(4);
 		expect(albumNameByteLength("a".repeat(ALBUM_NAME_MAX_BYTES))).toBe(255);
 		expect(albumNameByteLength("🌊".repeat(64))).toBe(256);
-		expect(albumNameByteLength("🌊".repeat(64)) > ALBUM_NAME_MAX_BYTES).toBe(
-			true,
-		);
+		expect(
+			albumNameByteLength("🌊".repeat(64)) > ALBUM_NAME_MAX_BYTES,
+		).toBe(true);
 	});
 
 	it("orders all 5 server-supported sharing expiration options accurately", () => {
@@ -93,18 +91,12 @@ describe("OPEN-GRIND-ALBUM-MANAGEMENT-UI-031 model and API", () => {
 	it("maps every supported expiration option to /v4/albums/{id}/shares", async () => {
 		transport.fetchRest.mockResolvedValue(makeResponse(200));
 		for (const expirationType of ALBUM_EXPIRATION_ORDER) {
-			await shareAlbum({
-				albumId: 10,
-				profileIds: [99],
-				expirationType,
-			});
+			await shareAlbum({ albumId: 10, profileIds: [99], expirationType });
 			expect(transport.fetchRest).toHaveBeenLastCalledWith(
 				"/v4/albums/10/shares",
 				{
 					method: "POST",
-					body: {
-						profiles: [{ profileId: 99, expirationType }],
-					},
+					body: { profiles: [{ profileId: 99, expirationType }] },
 				},
 			);
 		}
@@ -183,7 +175,9 @@ describe("OPEN-GRIND-ALBUM-MANAGEMENT-UI-031 model and API", () => {
 		await markAlbumViewed(55);
 		expect(transport.fetchRest).toHaveBeenCalledWith("/v3/albums/55/view");
 
-		await expect(removeAlbumShare({ albumId: 55 })).resolves.toBeUndefined();
+		await expect(
+			removeAlbumShare({ albumId: 55 }),
+		).resolves.toBeUndefined();
 		expect(transport.fetchRest).toHaveBeenLastCalledWith(
 			"/v1/albums/55/shares/remove",
 			{ method: "PUT" },
@@ -220,9 +214,9 @@ describe("SharedAlbumsState isolation and lifecycle", () => {
 				}),
 			),
 		).toBe("unavailable");
-		expect(classifySharedAlbumsError(new TypeError("Failed to fetch"))).toBe(
-			"network",
-		);
+		expect(
+			classifySharedAlbumsError(new TypeError("Failed to fetch")),
+		).toBe("network");
 	});
 
 	it("rejects stale in-flight feed responses after account switch", async () => {

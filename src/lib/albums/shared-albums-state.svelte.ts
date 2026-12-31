@@ -25,7 +25,9 @@ export type SharedAlbumsErrorKind =
 
 const FRESH_TTL_MS = 60_000;
 
-export function classifySharedAlbumsError(error: unknown): SharedAlbumsErrorKind {
+export function classifySharedAlbumsError(
+	error: unknown,
+): SharedAlbumsErrorKind {
 	if (error === null || error === undefined) return "none";
 	if (error instanceof ApiError) {
 		const status = error.response?.status;

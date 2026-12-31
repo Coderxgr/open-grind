@@ -109,7 +109,8 @@ function handleNativeEvent(event: string): void {
 		return;
 	}
 	if (event === "download-service:timeout") {
-		for (const listener of downloadActionListeners) listener("service-timeout");
+		for (const listener of downloadActionListeners)
+			listener("service-timeout");
 	}
 }
 

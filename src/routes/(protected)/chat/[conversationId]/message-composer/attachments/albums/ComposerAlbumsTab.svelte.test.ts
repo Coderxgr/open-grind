@@ -272,7 +272,11 @@ describe("composer albums tab", () => {
 	});
 
 	it("renders a single authoritative rounded card in a 3-column grid without duplicate selection borders", async () => {
-		const single = { ...albums[0]!, albumId: UNSHARED_ALBUM, isShareable: true };
+		const single = {
+			...albums[0]!,
+			albumId: UNSHARED_ALBUM,
+			isShareable: true,
+		};
 		api.getMyAlbums.mockResolvedValue({ albums: [single] });
 		await mount();
 		await settle();
@@ -295,7 +299,9 @@ describe("composer albums tab", () => {
 
 		const cover = card.firstElementChild;
 		expect(cover?.className).toContain("rounded-[inherit]");
-		expect(card.querySelector('[data-slot="selection-overlay"]')).toBeNull();
+		expect(
+			card.querySelector('[data-slot="selection-overlay"]'),
+		).toBeNull();
 
 		const classesBefore = card.className;
 		card.click();
@@ -317,7 +323,9 @@ describe("composer albums tab", () => {
 
 		card.click();
 		await tick();
-		expect(card.querySelector('[data-slot="selection-overlay"]')).toBeNull();
+		expect(
+			card.querySelector('[data-slot="selection-overlay"]'),
+		).toBeNull();
 		expect(card.className).toBe(classesBefore);
 	});
 
@@ -341,7 +349,9 @@ describe("composer albums tab", () => {
 
 			const tiles = document.querySelectorAll('[data-slot="album-tile"]');
 			expect(tiles).toHaveLength(count);
-			const longLabel = tiles[0]!.querySelector('[data-slot="badge"] span');
+			const longLabel = tiles[0]!.querySelector(
+				'[data-slot="badge"] span',
+			);
 			expect(longLabel?.className).toContain("truncate");
 			expect(tiles[1]!.textContent).toContain("Untitled Album");
 		}

@@ -55,7 +55,9 @@ export function parseApkZip(buf: Buffer): {
 	let pos = cdOffset;
 	for (let i = 0; i < totalEntries; i++) {
 		if (buf.readUInt32LE(pos) !== 0x02014b50) {
-			throw new Error(`Invalid central directory header at offset ${pos}`);
+			throw new Error(
+				`Invalid central directory header at offset ${pos}`,
+			);
 		}
 		const compressionMethod = buf.readUInt16LE(pos + 10);
 		const compressedSize = buf.readUInt32LE(pos + 20);
@@ -64,7 +66,9 @@ export function parseApkZip(buf: Buffer): {
 		const extraLen = buf.readUInt16LE(pos + 30);
 		const commentLen = buf.readUInt16LE(pos + 32);
 		const localHeaderOffset = buf.readUInt32LE(pos + 42);
-		const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString("utf8");
+		const name = buf
+			.subarray(pos + 46, pos + 46 + nameLen)
+			.toString("utf8");
 		entries.push({
 			name,
 			compressedSize,
@@ -96,7 +100,10 @@ export function auditApkBuffer(
 		maxGapBytes = 1024 * 1024,
 	} = options;
 	const { entries, centralDirOffset } = parseApkZip(buf);
-	const totalCompressedBytes = entries.reduce((s, e) => s + e.compressedSize, 0);
+	const totalCompressedBytes = entries.reduce(
+		(s, e) => s + e.compressedSize,
+		0,
+	);
 	const totalUncompressedBytes = entries.reduce(
 		(s, e) => s + e.uncompressedSize,
 		0,
@@ -131,7 +138,9 @@ export function auditApkBuffer(
 	if (arm64Only) {
 		const extra = [...abis].filter((a) => a !== "arm64-v8a");
 		if (extra.length > 0) {
-			failures.push(`Unexpected ABI directories packaged: ${extra.join(", ")}`);
+			failures.push(
+				`Unexpected ABI directories packaged: ${extra.join(", ")}`,
+			);
 		}
 	}
 	if (duplicateNativeLibs.length > 0) {

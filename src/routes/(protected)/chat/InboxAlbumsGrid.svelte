@@ -165,7 +165,11 @@
 				error,
 			});
 		} finally {
-			if (!destroyed && gen === viewerGeneration && openingAlbumId === album.albumId) {
+			if (
+				!destroyed &&
+				gen === viewerGeneration &&
+				openingAlbumId === album.albumId
+			) {
 				openingAlbumId = null;
 			}
 		}
@@ -318,14 +322,19 @@
 						<div
 							class="absolute inset-0 flex size-full items-center justify-center bg-muted text-muted-foreground"
 						>
-							<ImageIcon weight="fill" class="size-7 opacity-60" />
+							<ImageIcon
+								weight="fill"
+								class="size-7 opacity-60"
+							/>
 						</div>
 					{/if}
 
 					<div
 						class="pointer-events-none relative z-1 flex flex-col bg-linear-to-t from-black/80 via-black/40 to-transparent px-2 pt-6 pb-2 text-white"
 					>
-						<span class="line-clamp-2 text-xs font-semibold leading-tight">
+						<span
+							class="line-clamp-2 text-xs leading-tight font-semibold"
+						>
 							{title}
 						</span>
 						{#if subtitle}

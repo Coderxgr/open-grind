@@ -236,7 +236,9 @@ export function buildAndValidateRestorePlan({
 	};
 }
 
-export function formatRestoreSummary(stats: readonly CategoryRestoreStats[]): string {
+export function formatRestoreSummary(
+	stats: readonly CategoryRestoreStats[],
+): string {
 	/* eslint-disable no-restricted-syntax -- sanitized structured diagnostic summary tokens */
 	const parts: string[] = [];
 	for (const s of stats) {

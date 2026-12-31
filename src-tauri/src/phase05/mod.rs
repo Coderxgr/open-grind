@@ -436,7 +436,8 @@ pub async fn downloads_meta_load(
 				match serde_json::from_slice::<DownloadsManifest>(&bytes) {
 					Ok(m)
 						if (m.version == DOWNLOADS_SCHEMA_VERSION
-							|| m.version == LEGACY_DOWNLOADS_SCHEMA_VERSION)
+							|| m.version
+								== LEGACY_DOWNLOADS_SCHEMA_VERSION)
 							&& m.profile_id == profile_id =>
 					{
 						m
@@ -453,14 +454,10 @@ pub async fn downloads_meta_load(
 					if matches!(
 						item.state.as_str(),
 						"CONNECTING"
-							| "RESOLVING_SOURCE"
-							| "WAITING_FOR_NETWORK"
-							| "DOWNLOADING"
-							| "PAUSING"
-							| "RETRY_WAIT"
-							| "VERIFYING"
-							| "FINALIZING"
-							| "EXPORTING"
+							| "RESOLVING_SOURCE" | "WAITING_FOR_NETWORK"
+							| "DOWNLOADING" | "PAUSING"
+							| "RETRY_WAIT" | "VERIFYING"
+							| "FINALIZING" | "EXPORTING"
 					) {
 						item.state = "PAUSED".to_owned();
 						if item.pause_reason.is_none() {
@@ -1014,9 +1011,7 @@ pub async fn album_media_cancel_download(
 }
 
 #[tauri::command]
-pub async fn album_media_pause_download(
-	task_id: String,
-) -> Result<(), String> {
+pub async fn album_media_pause_download(task_id: String) -> Result<(), String> {
 	let clean = task_id.trim();
 	if !clean.is_empty() && clean.len() <= 128 {
 		engine::mark_paused(clean);
@@ -1185,7 +1180,9 @@ pub async fn album_media_save_to_device(
 		.map_err(|_| "storage-write-failed".to_owned())?;
 	cleanup_stale_part_files(&tmp_dir);
 
-	let temp_file = match task_ref.and_then(|id| engine::opaque_part_path(&tmp_dir, id).ok()) {
+	let temp_file = match task_ref
+		.and_then(|id| engine::opaque_part_path(&tmp_dir, id).ok())
+	{
 		Some(p) => p,
 		None => tmp_dir.join(format!("job-{}.part", uuid::Uuid::new_v4())),
 	};
@@ -1201,26 +1198,29 @@ pub async fn album_media_save_to_device(
 	let had_part_file = fs::symlink_metadata(&temp_file)
 		.ok()
 		.is_some_and(|m| m.file_type().is_file() && m.len() > 0);
-	let existing_offset = if want_resume && trusted_strong_etag.is_some() && had_part_file {
-		let actual_len = fs::symlink_metadata(&temp_file).map(|m| m.len()).unwrap_or(0);
-		match engine::verify_partial_checkpoint(
-			&temp_file,
-			actual_len,
-			expected_partial_sha256.as_deref(),
-		) {
-			engine::CheckpointVerification::Valid { length, .. } => length,
-			_ => {
-				let _ = fs::remove_file(&temp_file);
-				0
+	let existing_offset =
+		if want_resume && trusted_strong_etag.is_some() && had_part_file {
+			let actual_len = fs::symlink_metadata(&temp_file)
+				.map(|m| m.len())
+				.unwrap_or(0);
+			match engine::verify_partial_checkpoint(
+				&temp_file,
+				actual_len,
+				expected_partial_sha256.as_deref(),
+			) {
+				engine::CheckpointVerification::Valid { length, .. } => length,
+				_ => {
+					let _ = fs::remove_file(&temp_file);
+					0
+				}
 			}
-		}
-	} else {
-		if want_resume && had_part_file {
-			// Discard unverified partial file so bytes from different media can never mix.
-			let _ = fs::remove_file(&temp_file);
-		}
-		0
-	};
+		} else {
+			if want_resume && had_part_file {
+				// Discard unverified partial file so bytes from different media can never mix.
+				let _ = fs::remove_file(&temp_file);
+			}
+			0
+		};
 	let restarted_without_validator = want_resume && existing_offset == 0;
 
 	let is_audio = mime_type.to_ascii_lowercase().starts_with("audio/");
@@ -1245,7 +1245,14 @@ pub async fn album_media_save_to_device(
 						&mime_type,
 						&cached[..head_len],
 					) {
-					emit_progress(&app, task_ref, "DOWNLOADING", 0, Some(len), None);
+					emit_progress(
+						&app,
+						task_ref,
+						"DOWNLOADING",
+						0,
+						Some(len),
+						None,
+					);
 					let mut file = fs::File::create(&temp_file)
 						.map_err(|_| "storage-write-failed".to_owned())?;
 					file.write_all(&cached).map_err(|e| {
@@ -1267,7 +1274,14 @@ pub async fn album_media_save_to_device(
 						hex.push_str(&format!("{b:02x}"));
 					}
 					let norm_mime = normalize_mime(&mime_type);
-					emit_progress(&app, task_ref, "FINALIZING", len, Some(len), None);
+					emit_progress(
+						&app,
+						task_ref,
+						"FINALIZING",
+						len,
+						Some(len),
+						None,
+					);
 					return Ok(TransferOutcome::Completed {
 						size_bytes: len,
 						sha256: hex,
@@ -1322,7 +1336,9 @@ pub async fn album_media_save_to_device(
 		.map_err(|_| "timeout".to_owned())?;
 		let (_permit, mut stream) = opened.map_err(|e| {
 			let code = classify_fetch_error(e, &valid_url);
-			log_download_diagnostic(task_ref, &valid_url, is_video, None, &code);
+			log_download_diagnostic(
+				task_ref, &valid_url, is_video, None, &code,
+			);
 			code
 		})?;
 
@@ -1336,9 +1352,9 @@ pub async fn album_media_save_to_device(
 		let response_strong_etag: Option<&str> = None;
 		let supports_range = false;
 
-	let mut append_offset = 0u64;
-	let mut restart_without_range = false;
-	let mut restarted_from_200 = false;
+		let mut append_offset = 0u64;
+		let mut restart_without_range = false;
+		let mut restarted_from_200 = false;
 		let mut total: Option<u64> = stream.content_length;
 		let effective_mime = effective_mime_for_signature(
 			&mime_type,
@@ -1357,7 +1373,10 @@ pub async fn album_media_save_to_device(
 				&effective_mime,
 				false,
 			) {
-				engine::RangeOutcome::Append { start, total: cr_total } => {
+				engine::RangeOutcome::Append {
+					start,
+					total: cr_total,
+				} => {
 					append_offset = start;
 					total = cr_total
 						.or_else(|| stream.content_length.map(|cl| cl + start))
@@ -1369,7 +1388,10 @@ pub async fn album_media_save_to_device(
 						existing_offset,
 						expected_partial_sha256.as_deref(),
 					) {
-						engine::CheckpointVerification::Valid { length, sha256_hex } => {
+						engine::CheckpointVerification::Valid {
+							length,
+							sha256_hex,
+						} => {
 							return Ok(TransferOutcome::Completed {
 								size_bytes: length,
 								sha256: sha256_hex,
@@ -1410,13 +1432,17 @@ pub async fn album_media_save_to_device(
 			let _ = fs::remove_file(&temp_file);
 			let reopened = tokio::time::timeout(
 				Duration::from_secs(DOWNLOAD_INITIAL_TIMEOUT_SECS),
-				crate::media::open_download_stream(&app, &valid_url, fetcher, None),
+				crate::media::open_download_stream(
+					&app, &valid_url, fetcher, None,
+				),
 			)
 			.await
 			.map_err(|_| "timeout".to_owned())?;
 			let (_p2, s2) = reopened.map_err(|e| {
 				let code = classify_fetch_error(e, &valid_url);
-				log_download_diagnostic(task_ref, &valid_url, is_video, None, &code);
+				log_download_diagnostic(
+					task_ref, &valid_url, is_video, None, &code,
+				);
 				code
 			})?;
 			stream = s2;
@@ -1453,27 +1479,34 @@ pub async fn album_media_save_to_device(
 			return Err("cancelled".to_owned());
 		}
 
-		let (mut file, mut hasher, mut header_bytes, mut signature_checked, mut received) =
-			if append_offset > 0 {
-				let (disk_len, h, head) = engine::rehash_partial_file(&temp_file)
+		let (
+			mut file,
+			mut hasher,
+			mut header_bytes,
+			mut signature_checked,
+			mut received,
+		) = if append_offset > 0 {
+			let (disk_len, h, head) =
+				engine::rehash_partial_file(&temp_file)
 					.map_err(|_| "storage-read-failed".to_owned())?;
-				if disk_len != append_offset {
-					return Err("partial-length-mismatch".to_owned());
-				}
-				let f = fs::OpenOptions::new()
-					.append(true)
-					.open(&temp_file)
-					.map_err(|_| "storage-write-failed".to_owned())?;
-				let checked = head.len() >= 12;
-				if checked && !has_expected_media_signature(&effective_mime, &head) {
-					return Err("file-integrity-failed".to_owned());
-				}
-				(f, h, head, checked, disk_len)
-			} else {
-				let f = fs::File::create(&temp_file)
-					.map_err(|_| "storage-write-failed".to_owned())?;
-				(f, Sha256::new(), Vec::with_capacity(32), false, 0u64)
-			};
+			if disk_len != append_offset {
+				return Err("partial-length-mismatch".to_owned());
+			}
+			let f = fs::OpenOptions::new()
+				.append(true)
+				.open(&temp_file)
+				.map_err(|_| "storage-write-failed".to_owned())?;
+			let checked = head.len() >= 12;
+			if checked && !has_expected_media_signature(&effective_mime, &head)
+			{
+				return Err("file-integrity-failed".to_owned());
+			}
+			(f, h, head, checked, disk_len)
+		} else {
+			let f = fs::File::create(&temp_file)
+				.map_err(|_| "storage-write-failed".to_owned())?;
+			(f, Sha256::new(), Vec::with_capacity(32), false, 0u64)
+		};
 
 		let resume_mode = if append_offset > 0 {
 			"range".to_owned()
@@ -1581,7 +1614,8 @@ pub async fn album_media_save_to_device(
 					validator: None,
 				});
 			}
-			if last_emit.elapsed().as_millis() >= DOWNLOAD_PROGRESS_INTERVAL_MS {
+			if last_emit.elapsed().as_millis() >= DOWNLOAD_PROGRESS_INTERVAL_MS
+			{
 				last_emit = Instant::now();
 				let elapsed = started.elapsed().as_secs_f64();
 				let session_bytes = received.saturating_sub(initial_received);
@@ -1590,7 +1624,14 @@ pub async fn album_media_save_to_device(
 				} else {
 					None
 				};
-				emit_progress(&app, task_ref, "DOWNLOADING", received, total, bps);
+				emit_progress(
+					&app,
+					task_ref,
+					"DOWNLOADING",
+					received,
+					total,
+					bps,
+				);
 			}
 		}
 
@@ -1657,63 +1698,63 @@ pub async fn album_media_save_to_device(
 		resume_mode,
 		validator,
 	) = match result {
-			Ok(TransferOutcome::Paused {
-				paused_bytes,
+		Ok(TransferOutcome::Paused {
+			paused_bytes,
+			total_bytes,
+			partial_sha256,
+			supports_range,
+			server_accepts_ranges,
+			validator,
+		}) => {
+			return Ok(SavedAlbumMediaResult {
+				file_uri: String::new(),
+				display_name: safe_name,
+				size_bytes: paused_bytes,
+				sha256: String::new(),
+				destination_kind: "partial".to_owned(),
+				destination_label: String::new(),
+				outcome: "paused".to_owned(),
+				paused_bytes: Some(paused_bytes),
 				total_bytes,
+				resumed_from_offset: existing_offset,
+				supports_range,
+				server_accepts_ranges,
+				resume_mode: Some(
+					if supports_range {
+						"range"
+					} else {
+						"restart-no-strong-validator"
+					}
+					.to_owned(),
+				),
 				partial_sha256,
-				supports_range,
-				server_accepts_ranges,
-				validator,
-			}) => {
-				return Ok(SavedAlbumMediaResult {
-					file_uri: String::new(),
-					display_name: safe_name,
-					size_bytes: paused_bytes,
-					sha256: String::new(),
-					destination_kind: "partial".to_owned(),
-					destination_label: String::new(),
-					outcome: "paused".to_owned(),
-					paused_bytes: Some(paused_bytes),
-					total_bytes,
-					resumed_from_offset: existing_offset,
-					supports_range,
-					server_accepts_ranges,
-					resume_mode: Some(
-						if supports_range {
-							"range"
-						} else {
-							"restart-no-strong-validator"
-						}
-						.to_owned(),
-					),
-					partial_sha256,
-					representation_validator: validator,
-				});
-			}
-			Ok(TransferOutcome::Completed {
-				size_bytes,
-				sha256,
-				effective_mime,
-				resumed_from_offset,
-				supports_range,
-				server_accepts_ranges,
-				resume_mode,
-				validator,
-			}) => (
-				size_bytes,
-				sha256,
-				effective_mime,
-				resumed_from_offset,
-				supports_range,
-				server_accepts_ranges,
-				resume_mode,
-				validator,
-			),
-			Err(err) => {
-				let _ = fs::remove_file(&temp_file);
-				return Err(err);
-			}
-		};
+				representation_validator: validator,
+			});
+		}
+		Ok(TransferOutcome::Completed {
+			size_bytes,
+			sha256,
+			effective_mime,
+			resumed_from_offset,
+			supports_range,
+			server_accepts_ranges,
+			resume_mode,
+			validator,
+		}) => (
+			size_bytes,
+			sha256,
+			effective_mime,
+			resumed_from_offset,
+			supports_range,
+			server_accepts_ranges,
+			resume_mode,
+			validator,
+		),
+		Err(err) => {
+			let _ = fs::remove_file(&temp_file);
+			return Err(err);
+		}
+	};
 
 	let destination_category = resolve_download_category(
 		media_category.as_deref(),
@@ -2004,10 +2045,20 @@ pub async fn backup_save_encrypted(
 	}
 }
 
-const OFFICIAL_RELEASES_API: &str =
+const CUSTOM_RELEASES_API: &str =
 	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/releases?limit=15";
-const OFFICIAL_RAW_CARGO_LOCK_BASE: &str =
+const CUSTOM_RAW_CARGO_LOCK_BASE: &str =
 	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/raw/src-tauri/Cargo.lock?ref=";
+const CUSTOM_REPO_PREFIX: &str = "https://git.opengrind.org/Coderx/open-grind/";
+
+const UPSTREAM_RELEASES_API: &str =
+	"https://git.opengrind.org/api/v1/repos/open-grind/open-grind/releases?limit=15";
+const UPSTREAM_RAW_CARGO_LOCK_BASE: &str =
+	"https://git.opengrind.org/api/v1/repos/open-grind/open-grind/raw/src-tauri/Cargo.lock?ref=";
+const UPSTREAM_REPO_PREFIX: &str =
+	"https://git.opengrind.org/open-grind/open-grind/";
+
+const UPDATER_USER_AGENT: &str = "OpenGrind-Updater/0.1.0-rc.4";
 const MAX_RELEASES_BODY_BYTES: usize = 1024 * 1024;
 const MAX_CARGO_LOCK_BYTES: usize = 512 * 1024;
 const ANDROID_DEBUG_DEV_SIGNER_SHA256: &str =
@@ -2106,6 +2157,7 @@ struct ForgejoRelease {
 	tag_name: String,
 	name: Option<String>,
 	body: Option<String>,
+	draft: Option<bool>,
 	prerelease: Option<bool>,
 	published_at: Option<String>,
 	html_url: Option<String>,
@@ -2173,13 +2225,19 @@ fn extract_grindr_compat_from_cargo_lock(lock_text: &str) -> Option<String> {
 
 async fn fetch_release_grindr_version(
 	client: &wreq::Client,
+	raw_lock_base: &str,
 	tag: &str,
 ) -> Option<String> {
 	if !is_safe_git_tag(tag) {
 		return None;
 	}
-	let url = format!("{OFFICIAL_RAW_CARGO_LOCK_BASE}{tag}");
-	let mut resp = client.get(&url).send().await.ok()?;
+	let url = format!("{raw_lock_base}{tag}");
+	let mut resp = client
+		.get(&url)
+		.header(wreq::header::USER_AGENT, UPDATER_USER_AGENT)
+		.send()
+		.await
+		.ok()?;
 	if !resp.status().is_success() {
 		return None;
 	}
@@ -2194,55 +2252,50 @@ async fn fetch_release_grindr_version(
 	extract_grindr_compat_from_cargo_lock(text)
 }
 
-/// Fetches public release metadata from the custom Open Grind fork
-/// Forgejo repository (`https://git.opengrind.org/Coderx/open-grind/releases`).
-#[tauri::command]
-pub async fn developer_fetch_official_releases(
+fn classify_release_http_status(status: u16) -> &'static str {
+	match status {
+		401 | 403 => "auth-required",
+		404 => "repository-unavailable",
+		429 => "rate-limited",
+		500..=599 => "server-error",
+		_ => "check-failed",
+	}
+}
+
+fn parse_forgejo_releases_bytes(
+	body: &[u8],
+	repo_prefix: &str,
+	release_source: &str,
 ) -> Result<Vec<OfficialReleaseSummary>, String> {
-	use std::time::Duration;
-	let client = wreq::Client::builder()
-		.https_only(true)
-		.min_tls_version(wreq::tls::TlsVersion::TLS_1_2)
-		.connect_timeout(Duration::from_secs(12))
-		.read_timeout(Duration::from_secs(20))
-		.build()
-		.map_err(|_| "network-error".to_owned())?;
-	let mut resp = client
-		.get(OFFICIAL_RELEASES_API)
-		.send()
-		.await
-		.map_err(|_| "network-error".to_owned())?;
-	if !resp.status().is_success() {
-		return Err("server-error".to_owned());
-	}
-	let mut body = Vec::new();
-	while let Some(chunk) =
-		resp.chunk().await.map_err(|_| "network-error".to_owned())?
-	{
-		if body.len().saturating_add(chunk.len()) > MAX_RELEASES_BODY_BYTES {
-			return Err("response-too-large".to_owned());
-		}
-		body.extend_from_slice(&chunk);
-	}
-	let raw: Vec<ForgejoRelease> = serde_json::from_slice(&body)
-		.map_err(|_| "malformed-response".to_owned())?;
-	let mut out: Vec<OfficialReleaseSummary> = raw
+	let raw: Vec<ForgejoRelease> = serde_json::from_slice(body)
+		.map_err(|_| "invalid-metadata".to_owned())?;
+	let out = raw
 		.into_iter()
+		.filter(|r| !r.draft.unwrap_or(false))
+		.filter(|r| is_safe_git_tag(&r.tag_name))
 		.map(|r| {
 			let assets = r.assets.unwrap_or_default();
-			let arm64_apk = assets
-				.iter()
-				.find(|a| a.name.ends_with("android-arm64-v8a.apk"));
+			let arm64_apk = assets.iter().find(|a| {
+				let lower = a.name.to_ascii_lowercase();
+				lower.ends_with(".apk")
+					&& (lower.contains("arm64-v8a") || lower.contains("arm64"))
+					&& a.size > 0 && a.browser_download_url.starts_with(repo_prefix)
+					&& !a
+						.browser_download_url
+						.chars()
+						.any(|c| c.is_control() || c.is_whitespace())
+			});
 			let apk_is_arm64 = arm64_apk.is_some();
-			let preferred_apk = arm64_apk;
 			let html_url = r
 				.html_url
-				.filter(|u| u.starts_with("https://git.opengrind.org/"))
+				.filter(|u| {
+					u.starts_with(repo_prefix)
+						&& !u
+							.chars()
+							.any(|c| c.is_control() || c.is_whitespace())
+				})
 				.unwrap_or_else(|| {
-					format!(
-						"https://git.opengrind.org/Coderx/open-grind/releases/tag/{}",
-						r.tag_name
-					)
+					format!("{repo_prefix}releases/tag/{}", r.tag_name)
 				});
 			OfficialReleaseSummary {
 				name: r
@@ -2254,25 +2307,92 @@ pub async fn developer_fetch_official_releases(
 				prerelease: r.prerelease.unwrap_or(false),
 				published_at: r.published_at,
 				html_url,
-				apk_name: preferred_apk.map(|a| a.name.clone()),
-				apk_size_bytes: preferred_apk.map(|a| a.size),
+				apk_name: arm64_apk.map(|a| a.name.clone()),
+				apk_size_bytes: arm64_apk.map(|a| a.size),
 				apk_is_arm64,
-				apk_download_url: preferred_apk
-					.filter(|a| {
-						a.browser_download_url
-							.starts_with("https://git.opengrind.org/")
-					})
+				apk_download_url: arm64_apk
 					.map(|a| a.browser_download_url.clone()),
 				grindr_version: None,
-				release_source: "custom-fork".to_owned(),
+				release_source: release_source.to_owned(),
 			}
 		})
 		.collect();
+	Ok(out)
+}
+
+async fn fetch_forgejo_releases_for_source(
+	api_url: &str,
+	raw_lock_base: &str,
+	repo_prefix: &str,
+	release_source: &str,
+) -> Result<Vec<OfficialReleaseSummary>, String> {
+	use std::time::Duration;
+	let client = wreq::Client::builder()
+		.https_only(true)
+		.min_tls_version(wreq::tls::TlsVersion::TLS_1_2)
+		.connect_timeout(Duration::from_secs(10))
+		.read_timeout(Duration::from_secs(15))
+		.build()
+		.map_err(|_| "network-error".to_owned())?;
+	let mut resp = client
+		.get(api_url)
+		.header(wreq::header::USER_AGENT, UPDATER_USER_AGENT)
+		.send()
+		.await
+		.map_err(|_| "network-error".to_owned())?;
+	let status = resp.status().as_u16();
+	if !resp.status().is_success() {
+		return Err(classify_release_http_status(status).to_owned());
+	}
+	let mut body = Vec::new();
+	while let Some(chunk) =
+		resp.chunk().await.map_err(|_| "network-error".to_owned())?
+	{
+		if body.len().saturating_add(chunk.len()) > MAX_RELEASES_BODY_BYTES {
+			return Err("invalid-metadata".to_owned());
+		}
+		body.extend_from_slice(&chunk);
+	}
+	let mut out =
+		parse_forgejo_releases_bytes(&body, repo_prefix, release_source)?;
 	if let Some(newest) = out.first_mut() {
-		newest.grindr_version =
-			fetch_release_grindr_version(&client, &newest.tag_name).await;
+		newest.grindr_version = fetch_release_grindr_version(
+			&client,
+			raw_lock_base,
+			&newest.tag_name,
+		)
+		.await;
 	}
 	Ok(out)
+}
+
+/// Fetches public release metadata from the custom Open Grind fork
+/// Forgejo repository (`https://git.opengrind.org/Coderx/open-grind/releases`).
+#[tauri::command]
+pub async fn developer_fetch_official_releases(
+) -> Result<Vec<OfficialReleaseSummary>, String> {
+	fetch_forgejo_releases_for_source(
+		CUSTOM_RELEASES_API,
+		CUSTOM_RAW_CARGO_LOCK_BASE,
+		CUSTOM_REPO_PREFIX,
+		"custom-fork",
+	)
+	.await
+}
+
+/// Fetches read-only reference release metadata from the original upstream
+/// Open Grind repository (`https://git.opengrind.org/open-grind/open-grind/releases`).
+/// Never offered for installation on public builds.
+#[tauri::command]
+pub async fn developer_fetch_upstream_releases(
+) -> Result<Vec<OfficialReleaseSummary>, String> {
+	fetch_forgejo_releases_for_source(
+		UPSTREAM_RELEASES_API,
+		UPSTREAM_RAW_CARGO_LOCK_BASE,
+		UPSTREAM_REPO_PREFIX,
+		"upstream",
+	)
+	.await
 }
 
 #[cfg(test)]

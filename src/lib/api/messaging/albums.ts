@@ -158,12 +158,7 @@ export async function unshareAlbumAll({
 		}
 	}
 
-	return {
-		succeeded,
-		failed,
-		remaining: failed,
-		errors,
-	};
+	return { succeeded, failed, remaining: failed, errors };
 }
 
 /**

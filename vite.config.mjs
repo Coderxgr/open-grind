@@ -98,6 +98,9 @@ export default defineConfig(async ({ command }) => ({
 				process.env.OPEN_GRIND_DEMO === "1" &&
 				process.env.OPEN_GRIND_SCREENSHOTS === "1",
 		),
+		__DEVELOPER_SETTINGS__: JSON.stringify(
+			!process.env.VITEST && process.env.OPEN_GRIND_DEVELOPER === "1",
+		),
 	},
 
 	environments: {

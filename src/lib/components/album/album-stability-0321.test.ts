@@ -3,9 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("#lib/platform/link-opener.ts", () => ({
-	openExternalLink: vi.fn(),
-}));
+vi.mock("#lib/platform/link-opener.ts", () => ({ openExternalLink: vi.fn() }));
 vi.mock("$app/state", () => ({
 	page: { url: new URL("https://app.opengrind.org/settings/account") },
 }));
@@ -18,7 +16,10 @@ import {
 import { runningOn } from "#lib/test/platform.ts";
 import AccountSettingsPage from "../../../routes/(protected)/(navbar)/settings/(subpage)/account/+page.svelte";
 
-function makeSlide(contentId: number, overrides: Partial<AlbumSlide> = {}): AlbumSlide {
+function makeSlide(
+	contentId: number,
+	overrides: Partial<AlbumSlide> = {},
+): AlbumSlide {
 	return {
 		contentId,
 		contentType: "image/jpeg",
@@ -56,7 +57,9 @@ describe("OPEN-GRIND-DEMO-ACCOUNT-UI-FIX-032.1", () => {
 			expect(button.querySelector("svg")).not.toBeNull();
 		}
 
-		const deleteBtn = screen.getByRole("button", { name: "Delete account" });
+		const deleteBtn = screen.getByRole("button", {
+			name: "Delete account",
+		});
 		expect(deleteBtn.className).toContain("text-destructive");
 
 		const emailBtn = screen.getByRole("button", { name: "Email" });

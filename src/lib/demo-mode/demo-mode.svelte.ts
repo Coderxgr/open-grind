@@ -92,7 +92,9 @@ class DemoModeStore {
 	toggleFavorite(profileId: string): void {
 		if (!this.active) return;
 		if (this.favoriteIds.includes(profileId)) {
-			this.favoriteIds = this.favoriteIds.filter((id) => id !== profileId);
+			this.favoriteIds = this.favoriteIds.filter(
+				(id) => id !== profileId,
+			);
 		} else {
 			this.favoriteIds = [...this.favoriteIds, profileId];
 		}

@@ -18,10 +18,7 @@ export const selectionActionKeys = {
 	sendLocation: "chat.composer.attachments.actions.sendLocation",
 } as const satisfies Record<SelectionAction, MessageKey>;
 
-export type AlbumExpiryOption = {
-	value: AlbumExpirationType;
-	label: string;
-};
+export type AlbumExpiryOption = { value: AlbumExpirationType; label: string };
 
 export type AlbumExpiryControl = {
 	title: string;

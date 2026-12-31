@@ -128,9 +128,7 @@ describe("album editor header (Task 031)", () => {
 			props: { ...HEADER_PROPS, sharedCount: 0, sharesUnavailable: true },
 		});
 
-		expect(
-			getByRole("button", { name: "Shared with (—)" }),
-		).toBeTruthy();
+		expect(getByRole("button", { name: "Shared with (—)" })).toBeTruthy();
 	});
 
 	it("formats media usage and share count with the count formatter", () => {

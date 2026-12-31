@@ -307,63 +307,146 @@
 
 <div class="flex flex-col gap-5 pb-24">
 	<section class="flex flex-col gap-1.5">
-		<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+		<h2
+			class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+		>
 			{t("settings.backupRestore.backupSectionHeading")}
 		</h2>
-		<div class="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+		<div
+			class="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4"
+		>
 			<div>
-				<p class="text-sm font-semibold">{t("settings.backupRestore.createTitle")}</p>
-				<p class="mt-1 text-xs text-muted-foreground">{t("settings.backupRestore.description")}</p>
-				<p class="mt-1 text-xs text-muted-foreground">{t("settings.backupRestore.exclusionsNote")}</p>
-				<p class="mt-1 text-xs text-muted-foreground">{t("settings.backupRestore.formatInfo")}</p>
+				<p class="text-sm font-semibold">
+					{t("settings.backupRestore.createTitle")}
+				</p>
+				<p class="mt-1 text-xs text-muted-foreground">
+					{t("settings.backupRestore.description")}
+				</p>
+				<p class="mt-1 text-xs text-muted-foreground">
+					{t("settings.backupRestore.exclusionsNote")}
+				</p>
+				<p class="mt-1 text-xs text-muted-foreground">
+					{t("settings.backupRestore.formatInfo")}
+				</p>
 			</div>
 
-			<div class="flex flex-col gap-2 rounded-xl border border-border bg-background/50 p-3">
+			<div
+				class="flex flex-col gap-2 rounded-xl border border-border bg-background/50 p-3"
+			>
 				<div class="flex items-center justify-between gap-2 text-xs">
-					<span class="font-medium">{t("settings.backupRestore.selectedCount", { count: backupSelectedCount })}</span>
+					<span class="font-medium"
+						>{t("settings.backupRestore.selectedCount", {
+							count: backupSelectedCount,
+						})}</span
+					>
 					<div class="flex gap-1">
-						<Button type="button" size="sm" variant="ghost" onclick={() => setAllBackup(true)}>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							onclick={() => setAllBackup(true)}
+						>
 							{t("settings.backupRestore.selectAll")}
 						</Button>
-						<Button type="button" size="sm" variant="ghost" onclick={() => setAllBackup(false)}>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							onclick={() => setAllBackup(false)}
+						>
 							{t("settings.backupRestore.deselectAll")}
 						</Button>
 					</div>
 				</div>
 				<div class="flex items-start justify-between gap-3 py-1">
 					<div class="min-w-0">
-						<p class="text-sm font-medium">{t("settings.backupRestore.catSettings")}</p>
-						<p class="text-xs text-muted-foreground">{t("settings.backupRestore.catSettingsDesc")}</p>
+						<p class="text-sm font-medium">
+							{t("settings.backupRestore.catSettings")}
+						</p>
+						<p class="text-xs text-muted-foreground">
+							{t("settings.backupRestore.catSettingsDesc")}
+						</p>
 					</div>
-					<Switch bind:checked={backupSelection.settings} aria-label={t("settings.backupRestore.catSettings")} />
+					<Switch
+						bind:checked={backupSelection.settings}
+						aria-label={t("settings.backupRestore.catSettings")}
+					/>
 				</div>
-				<div class="flex items-start justify-between gap-3 border-t border-border py-1 pt-2">
+				<div
+					class="flex items-start justify-between gap-3 border-t border-border py-1 pt-2"
+				>
 					<div class="min-w-0">
-						<p class="text-sm font-medium">{t("settings.backupRestore.catLocations")}</p>
-						<p class="text-xs text-muted-foreground">{t("settings.backupRestore.catLocationsDesc")}</p>
+						<p class="text-sm font-medium">
+							{t("settings.backupRestore.catLocations")}
+						</p>
+						<p class="text-xs text-muted-foreground">
+							{t("settings.backupRestore.catLocationsDesc")}
+						</p>
 					</div>
-					<Switch bind:checked={backupSelection.savedLocations} aria-label={t("settings.backupRestore.catLocations")} />
+					<Switch
+						bind:checked={backupSelection.savedLocations}
+						aria-label={t("settings.backupRestore.catLocations")}
+					/>
 				</div>
-				<div class="flex items-start justify-between gap-3 border-t border-border py-1 pt-2">
+				<div
+					class="flex items-start justify-between gap-3 border-t border-border py-1 pt-2"
+				>
 					<div class="min-w-0">
-						<p class="text-sm font-medium">{t("settings.backupRestore.catPhrases")}</p>
-						<p class="text-xs text-muted-foreground">{t("settings.backupRestore.catPhrasesDesc")}</p>
+						<p class="text-sm font-medium">
+							{t("settings.backupRestore.catPhrases")}
+						</p>
+						<p class="text-xs text-muted-foreground">
+							{t("settings.backupRestore.catPhrasesDesc")}
+						</p>
 					</div>
-					<Switch bind:checked={backupSelection.savedPhrases} aria-label={t("settings.backupRestore.catPhrases")} />
+					<Switch
+						bind:checked={backupSelection.savedPhrases}
+						aria-label={t("settings.backupRestore.catPhrases")}
+					/>
 				</div>
 				<p class="text-xs text-muted-foreground">{backupScopeLabel}</p>
 			</div>
 
 			<div class="flex flex-col gap-2">
-				<Input type={showCreatePassword ? "text" : "password"} autocomplete="new-password" bind:value={password} placeholder={t("settings.backupRestore.password")} />
-				<Input type={showCreatePassword ? "text" : "password"} autocomplete="new-password" bind:value={confirmPassword} placeholder={t("settings.backupRestore.confirmPassword")} />
-				<div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-					<span>{password.length >= MIN_BACKUP_PASSWORD_LEN ? t("settings.backupRestore.passwordStrengthGood") : t("settings.backupRestore.passwordStrengthWeak")}</span>
-					<Button type="button" size="sm" variant="ghost" onclick={() => (showCreatePassword = !showCreatePassword)}>
-						{showCreatePassword ? t("settings.backupRestore.hidePassword") : t("settings.backupRestore.showPassword")}
+				<Input
+					type={showCreatePassword ? "text" : "password"}
+					autocomplete="new-password"
+					bind:value={password}
+					placeholder={t("settings.backupRestore.password")}
+				/>
+				<Input
+					type={showCreatePassword ? "text" : "password"}
+					autocomplete="new-password"
+					bind:value={confirmPassword}
+					placeholder={t("settings.backupRestore.confirmPassword")}
+				/>
+				<div
+					class="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+				>
+					<span
+						>{password.length >= MIN_BACKUP_PASSWORD_LEN
+							? t("settings.backupRestore.passwordStrengthGood")
+							: t(
+									"settings.backupRestore.passwordStrengthWeak",
+								)}</span
+					>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						onclick={() =>
+							(showCreatePassword = !showCreatePassword)}
+					>
+						{showCreatePassword
+							? t("settings.backupRestore.hidePassword")
+							: t("settings.backupRestore.showPassword")}
 					</Button>
 				</div>
-				<Button type="button" disabled={busy || backupSelectedCount === 0} onclick={() => void createBackup()}>
+				<Button
+					type="button"
+					disabled={busy || backupSelectedCount === 0}
+					onclick={() => void createBackup()}
+				>
 					{t("settings.backupRestore.createButton")}
 				</Button>
 			</div>
@@ -371,98 +454,265 @@
 	</section>
 
 	<section class="flex flex-col gap-1.5">
-		<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+		<h2
+			class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+		>
 			{t("settings.backupRestore.restoreSectionHeading")}
 		</h2>
-		<div class="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
-			<p class="text-sm font-semibold">{t("settings.backupRestore.restoreTitle")}</p>
-			<input type="file" accept=".json,.rgbackup.json" onchange={(e) => void onFilePicked(e)} class="text-xs" />
+		<div
+			class="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4"
+		>
+			<p class="text-sm font-semibold">
+				{t("settings.backupRestore.restoreTitle")}
+			</p>
+			<input
+				type="file"
+				accept=".json,.rgbackup.json"
+				onchange={(e) => void onFilePicked(e)}
+				class="text-xs"
+			/>
 			{#if pickedFileName}
-				<p class="truncate font-mono text-xs text-muted-foreground">{pickedFileName}</p>
+				<p class="truncate font-mono text-xs text-muted-foreground">
+					{pickedFileName}
+				</p>
 			{/if}
-			<Input type={showRestorePassword ? "text" : "password"} autocomplete="off" bind:value={restorePassword} placeholder={t("settings.backupRestore.password")} />
+			<Input
+				type={showRestorePassword ? "text" : "password"}
+				autocomplete="off"
+				bind:value={restorePassword}
+				placeholder={t("settings.backupRestore.password")}
+			/>
 			<div class="flex justify-end">
-				<Button type="button" size="sm" variant="ghost" onclick={() => (showRestorePassword = !showRestorePassword)}>
-					{showRestorePassword ? t("settings.backupRestore.hidePassword") : t("settings.backupRestore.showPassword")}
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					onclick={() => (showRestorePassword = !showRestorePassword)}
+				>
+					{showRestorePassword
+						? t("settings.backupRestore.hidePassword")
+						: t("settings.backupRestore.showPassword")}
 				</Button>
 			</div>
-			<Button type="button" variant="secondary" disabled={busy || !restoreRaw} onclick={() => void validateRestore()}>
+			<Button
+				type="button"
+				variant="secondary"
+				disabled={busy || !restoreRaw}
+				onclick={() => void validateRestore()}
+			>
 				{t("settings.backupRestore.restoreButton")}
 			</Button>
 
 			{#if preview}
-				<div class="flex flex-col gap-2.5 rounded-xl border border-border bg-background/60 p-3 text-xs">
-					<p class="font-semibold">{t("settings.backupRestore.previewTitle")}</p>
+				<div
+					class="flex flex-col gap-2.5 rounded-xl border border-border bg-background/60 p-3 text-xs"
+				>
+					<p class="font-semibold">
+						{t("settings.backupRestore.previewTitle")}
+					</p>
 					<div class="flex items-center justify-between gap-2">
-						<span class="text-muted-foreground">{t("settings.backupRestore.previewVersion")}</span>
-						<Badge variant="secondary">{preview.kind === "encrypted" ? `v${preview.payload.version}` : "v1"}</Badge>
+						<span class="text-muted-foreground"
+							>{t("settings.backupRestore.previewVersion")}</span
+						>
+						<Badge variant="secondary"
+							>{preview.kind === "encrypted"
+								? `v${preview.payload.version}`
+								: "v1"}</Badge
+						>
 					</div>
 					<div class="flex items-center justify-between gap-2">
-						<span class="text-muted-foreground">{t("settings.backupRestore.previewEncryption")}</span>
-						<Badge variant={preview.kind === "encrypted" ? "secondary" : "destructive"}>
-							{preview.kind === "encrypted" ? t("settings.backupRestore.previewEncryptedYes") : t("settings.backupRestore.previewEncryptedNo")}
+						<span class="text-muted-foreground"
+							>{t(
+								"settings.backupRestore.previewEncryption",
+							)}</span
+						>
+						<Badge
+							variant={preview.kind === "encrypted"
+								? "secondary"
+								: "destructive"}
+						>
+							{preview.kind === "encrypted"
+								? t(
+										"settings.backupRestore.previewEncryptedYes",
+									)
+								: t(
+										"settings.backupRestore.previewEncryptedNo",
+									)}
 						</Badge>
 					</div>
 					{#if preview.kind === "encrypted"}
 						<div class="flex items-center justify-between gap-2">
-							<span class="text-muted-foreground">{t("settings.backupRestore.previewCreatedAt")}</span>
+							<span class="text-muted-foreground"
+								>{t(
+									"settings.backupRestore.previewCreatedAt",
+								)}</span
+							>
 							<span>{preview.createdAt}</span>
 						</div>
 					{/if}
 
 					<div class="border-t border-border pt-2">
-						<div class="mb-1 flex items-center justify-between gap-2">
-							<span class="font-medium">{t("settings.backupRestore.previewCategories")}</span>
+						<div
+							class="mb-1 flex items-center justify-between gap-2"
+						>
+							<span class="font-medium"
+								>{t(
+									"settings.backupRestore.previewCategories",
+								)}</span
+							>
 							<div class="flex gap-1">
-								<Button type="button" size="sm" variant="ghost" onclick={() => setAllRestore(true)}>{t("settings.backupRestore.selectAll")}</Button>
-								<Button type="button" size="sm" variant="ghost" onclick={() => setAllRestore(false)}>{t("settings.backupRestore.deselectAll")}</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									onclick={() => setAllRestore(true)}
+									>{t(
+										"settings.backupRestore.selectAll",
+									)}</Button
+								>
+								<Button
+									type="button"
+									size="sm"
+									variant="ghost"
+									onclick={() => setAllRestore(false)}
+									>{t(
+										"settings.backupRestore.deselectAll",
+									)}</Button
+								>
 							</div>
 						</div>
 						<div class="flex flex-col gap-2">
-							<div class="flex items-center justify-between gap-2">
-								<span>{t("settings.backupRestore.catSettings")}{#if !availableRestore.settings} — {t("settings.backupRestore.notIncluded")}{/if}</span>
-								<Switch disabled={!availableRestore.settings} bind:checked={restoreSelection.settings} aria-label={t("settings.backupRestore.catSettings")} />
+							<div
+								class="flex items-center justify-between gap-2"
+							>
+								<span
+									>{t(
+										"settings.backupRestore.catSettings",
+									)}{#if !availableRestore.settings}
+										— {t(
+											"settings.backupRestore.notIncluded",
+										)}{/if}</span
+								>
+								<Switch
+									disabled={!availableRestore.settings}
+									bind:checked={restoreSelection.settings}
+									aria-label={t(
+										"settings.backupRestore.catSettings",
+									)}
+								/>
 							</div>
-							<div class="flex items-center justify-between gap-2">
-								<span>{t("settings.backupRestore.catLocations")}{#if !availableRestore.savedLocations} — {t("settings.backupRestore.notIncluded")}{/if}</span>
-								<Switch disabled={!availableRestore.savedLocations} bind:checked={restoreSelection.savedLocations} aria-label={t("settings.backupRestore.catLocations")} />
+							<div
+								class="flex items-center justify-between gap-2"
+							>
+								<span
+									>{t(
+										"settings.backupRestore.catLocations",
+									)}{#if !availableRestore.savedLocations}
+										— {t(
+											"settings.backupRestore.notIncluded",
+										)}{/if}</span
+								>
+								<Switch
+									disabled={!availableRestore.savedLocations}
+									bind:checked={
+										restoreSelection.savedLocations
+									}
+									aria-label={t(
+										"settings.backupRestore.catLocations",
+									)}
+								/>
 							</div>
-							<div class="flex items-center justify-between gap-2">
-								<span>{t("settings.backupRestore.catPhrases")}{#if !availableRestore.savedPhrases} — {t("settings.backupRestore.notIncluded")}{/if}</span>
-								<Switch disabled={!availableRestore.savedPhrases} bind:checked={restoreSelection.savedPhrases} aria-label={t("settings.backupRestore.catPhrases")} />
+							<div
+								class="flex items-center justify-between gap-2"
+							>
+								<span
+									>{t(
+										"settings.backupRestore.catPhrases",
+									)}{#if !availableRestore.savedPhrases}
+										— {t(
+											"settings.backupRestore.notIncluded",
+										)}{/if}</span
+								>
+								<Switch
+									disabled={!availableRestore.savedPhrases}
+									bind:checked={restoreSelection.savedPhrases}
+									aria-label={t(
+										"settings.backupRestore.catPhrases",
+									)}
+								/>
 							</div>
 						</div>
 					</div>
 
 					{#if restoreSelection.savedLocations || restoreSelection.savedPhrases}
-						<div class="flex flex-col gap-1.5 border-t border-border pt-2">
+						<div
+							class="flex flex-col gap-1.5 border-t border-border pt-2"
+						>
 							<div class="flex gap-2">
-								<Button type="button" size="sm" variant={conflictMode === "merge" ? "default" : "outline"} onclick={() => (conflictMode = "merge")}>
+								<Button
+									type="button"
+									size="sm"
+									variant={conflictMode === "merge"
+										? "default"
+										: "outline"}
+									onclick={() => (conflictMode = "merge")}
+								>
 									{t("settings.backupRestore.modeMerge")}
 								</Button>
-								<Button type="button" size="sm" variant={conflictMode === "replace" ? "destructive" : "outline"} onclick={() => (conflictMode = "replace")}>
+								<Button
+									type="button"
+									size="sm"
+									variant={conflictMode === "replace"
+										? "destructive"
+										: "outline"}
+									onclick={() => (conflictMode = "replace")}
+								>
 									{t("settings.backupRestore.modeReplace")}
 								</Button>
 							</div>
 							{#if conflictMode === "replace"}
-								<p class="text-destructive">{t("settings.backupRestore.replaceWarning")}</p>
+								<p class="text-destructive">
+									{t("settings.backupRestore.replaceWarning")}
+								</p>
 							{/if}
 						</div>
 					{/if}
 
 					{#if crossAccountMismatch}
-						<div class="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2">
-							<p class="text-destructive">{t("settings.backupRestore.crossAccountWarning")}</p>
-							<Switch bind:checked={allowCrossAccount} aria-label={t("settings.backupRestore.confirmCrossAccount")} />
+						<div
+							class="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2"
+						>
+							<p class="text-destructive">
+								{t(
+									"settings.backupRestore.crossAccountWarning",
+								)}
+							</p>
+							<Switch
+								bind:checked={allowCrossAccount}
+								aria-label={t(
+									"settings.backupRestore.confirmCrossAccount",
+								)}
+							/>
 						</div>
 					{/if}
 
-					<p class="text-muted-foreground">{t("settings.backupRestore.previewExclusions")}</p>
+					<p class="text-muted-foreground">
+						{t("settings.backupRestore.previewExclusions")}
+					</p>
 					<div class="flex gap-2 pt-1">
-						<Button type="button" disabled={busy || restoreSelectedCount === 0} onclick={() => void applyRestore()}>
+						<Button
+							type="button"
+							disabled={busy || restoreSelectedCount === 0}
+							onclick={() => void applyRestore()}
+						>
 							{t("settings.backupRestore.applyRestore")}
 						</Button>
-						<Button type="button" variant="outline" disabled={busy} onclick={cancelRestore}>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={busy}
+							onclick={cancelRestore}
+						>
 							{t("settings.backupRestore.cancel")}
 						</Button>
 					</div>
@@ -472,15 +722,28 @@
 	</section>
 
 	{#if errorText}
-		<div role="alert" class="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+		<div
+			role="alert"
+			class="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+		>
 			<p>{errorText}</p>
 			{#if lastDiagnostic}
 				<!-- eslint-disable-next-line no-restricted-syntax -- sanitized machine diagnostic tokens -->
-				<p class="font-mono text-xs opacity-80">{lastDiagnostic.stage} / {lastDiagnostic.category} / {lastDiagnostic.mode} / {lastDiagnostic.rollbackVerified ? "verified" : "unverified"} / {lastDiagnostic.errorCode}</p>
+				<p class="font-mono text-xs opacity-80">
+					{lastDiagnostic.stage} / {lastDiagnostic.category} / {lastDiagnostic.mode}
+					/ {lastDiagnostic.rollbackVerified
+						? "verified"
+						: "unverified"} / {lastDiagnostic.errorCode}
+				</p>
 			{/if}
 			{#if restoreState === "RECOVERY_REQUIRED"}
 				<div>
-					<Button type="button" size="sm" variant="outline" onclick={acknowledgeRecovery}>
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						onclick={acknowledgeRecovery}
+					>
 						{t("settings.backupRestore.cancel")}
 					</Button>
 				</div>
@@ -488,6 +751,11 @@
 		</div>
 	{/if}
 	{#if statusText}
-		<p role="status" class="rounded-xl border border-border bg-card p-3 text-xs">{statusText}</p>
+		<p
+			role="status"
+			class="rounded-xl border border-border bg-card p-3 text-xs"
+		>
+			{statusText}
+		</p>
 	{/if}
 </div>

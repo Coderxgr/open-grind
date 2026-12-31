@@ -31,7 +31,9 @@ describe("Task 022.1 block-invalidation, pre-render guard & post-block destinati
 		expect(isConversationBlockedByProfile("100:300")).toBe(false);
 		expect(isBlockedChatPathname("/chat/100%3A200")).toBe(true);
 		expect(isBlockedChatPathname("/chat/100:300")).toBe(false);
-		expect(blockedChatConversationIdFromPathname("/chat/100%3A200?foo=1")).toBe("100:200");
+		expect(
+			blockedChatConversationIdFromPathname("/chat/100%3A200?foo=1"),
+		).toBe("100:200");
 		expect(blockedChatConversationIdFromPathname("/interest")).toBeNull();
 
 		notifyProfileUnblocked(200);
@@ -56,16 +58,25 @@ describe("Task 022.1 block-invalidation, pre-render guard & post-block destinati
 	it("preserves exact originating screen instead of hardcoding /chat", () => {
 		notifyProfileBlocked(200);
 		expect(
-			resolvePostBlockDestination(["/chat/100:200", "/interest", "/"], 200),
+			resolvePostBlockDestination(
+				["/chat/100:200", "/interest", "/"],
+				200,
+			),
 		).toBe("/interest");
 		expect(
 			resolvePostBlockDestination(["/chat/100:200", "/chat", "/"], 200),
 		).toBe("/chat");
 		expect(
-			resolvePostBlockDestination(["/profile/200", "/chat/100:200", "/"], 200),
+			resolvePostBlockDestination(
+				["/profile/200", "/chat/100:200", "/"],
+				200,
+			),
 		).toBe("/");
 		expect(
-			resolvePostBlockDestination(["/chat/100%3A200", "/chat/100:200"], 200),
+			resolvePostBlockDestination(
+				["/chat/100%3A200", "/chat/100:200"],
+				200,
+			),
 		).toBe("/chat");
 		expect(
 			resolvePostBlockDestination(["/chat/100:300", "/interest"], 200),
@@ -95,7 +106,9 @@ describe("Task 022.1 block-invalidation, pre-render guard & post-block destinati
 			// Authoritative block succeeds.
 			notifyProfileBlocked(partnerId);
 			expect(isConversationBlockedByProfile(convId)).toBe(true);
-			expect(isBlockedChatPathname(`/chat/${encodeURIComponent(convId)}`)).toBe(true);
+			expect(
+				isBlockedChatPathname(`/chat/${encodeURIComponent(convId)}`),
+			).toBe(true);
 
 			// Repeated Back history stack always skips blocked chat & profile.
 			const dest = resolvePostBlockDestination(
@@ -129,7 +142,9 @@ describe("Task 022.1 block-invalidation, pre-render guard & post-block destinati
 				message: "some other forbidden error",
 			}),
 		).toBe(false);
-		expect(isUnauthorizedAction403(new Error("network offline"))).toBe(false);
+		expect(isUnauthorizedAction403(new Error("network offline"))).toBe(
+			false,
+		);
 	});
 
 	it("ReadReceiptQueue.destroy({ flush: false }) and cancelAll() do not dispatch read receipts", async () => {

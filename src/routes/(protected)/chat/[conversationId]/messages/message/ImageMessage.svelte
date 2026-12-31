@@ -86,7 +86,9 @@
 		);
 		if (sequence.length <= 1) return;
 		const currentId = stableMediaId(message.url, message.mediaId);
-		const startIndex = sequence.findIndex((item) => item.mediaId === currentId);
+		const startIndex = sequence.findIndex(
+			(item) => item.mediaId === currentId,
+		);
 		if (startIndex < 0) return;
 
 		event.preventDefault();

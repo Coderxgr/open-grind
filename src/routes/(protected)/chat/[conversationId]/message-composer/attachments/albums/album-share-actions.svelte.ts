@@ -62,7 +62,10 @@ export class AlbumShareActions {
 		albumShares.set({ albumId, profileId, shared });
 		try {
 			if (shared) {
-				if (expirationType !== undefined && expirationType !== "INDEFINITE") {
+				if (
+					expirationType !== undefined &&
+					expirationType !== "INDEFINITE"
+				) {
 					await shareAlbum({
 						albumId,
 						profileIds: [profileId],

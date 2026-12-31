@@ -56,9 +56,19 @@
 	const mobile = below("split");
 	const mountQueue = new MountQueue();
 	const phase02 = new InboxPhase02Controller();
-	const sharedAlbumsState = $derived(typeof conversations.ourProfileId === "number" ? getSharedAlbumsState(conversations.ourProfileId) : null);
-	const activeInboxSection = $derived(sharedAlbumsState?.activeInboxSection ?? phase02.activeSection);
-	function setInboxSection(section: "messages" | "albums") { phase02.activeSection = section; if (sharedAlbumsState) sharedAlbumsState.activeInboxSection = section; exitSelection(); }
+	const sharedAlbumsState = $derived(
+		typeof conversations.ourProfileId === "number"
+			? getSharedAlbumsState(conversations.ourProfileId)
+			: null,
+	);
+	const activeInboxSection = $derived(
+		sharedAlbumsState?.activeInboxSection ?? phase02.activeSection,
+	);
+	function setInboxSection(section: "messages" | "albums") {
+		phase02.activeSection = section;
+		if (sharedAlbumsState) sharedAlbumsState.activeInboxSection = section;
+		exitSelection();
+	}
 
 	$effect(() => {
 		const rawPid = conversations.ourProfileId;
@@ -371,7 +381,9 @@
 			}}
 		>
 			{#if activeInboxSection === "albums"}
-				<div class="flex min-h-overscrollable flex-col gap-2 pb-nav-clear">
+				<div
+					class="min-h-overscrollable flex flex-col gap-2 pb-nav-clear"
+				>
 					<InboxViewTabs
 						activeSection={activeInboxSection}
 						onChangeSection={setInboxSection}
@@ -381,7 +393,9 @@
 							exitSelection();
 						}}
 					/>
-					<InboxAlbumsGrid ourProfileId={conversations.ourProfileId} />
+					<InboxAlbumsGrid
+						ourProfileId={conversations.ourProfileId}
+					/>
 				</div>
 			{:else if conversations.loading}
 				{#each Array(8)}

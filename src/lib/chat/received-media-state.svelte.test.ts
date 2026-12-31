@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearAccountCaches } from "#lib/api/account-caches.ts";
 import { ApiError } from "#lib/api/api-error.ts";
-import { notifyProfileBlocked, notifyProfileUnblocked } from "#lib/chat/block-invalidation.ts";
+import {
+	notifyProfileBlocked,
+	notifyProfileUnblocked,
+} from "#lib/chat/block-invalidation.ts";
 import {
 	extractReceivedPhotosFromMessages,
 	extractReceivedVideosFromMessages,
@@ -36,7 +39,9 @@ vi.mock("#lib/api/messaging/albums.ts", () => ({
 
 vi.mock("#lib/downloads/media-download-contract.ts", async (importOriginal) => {
 	const actual =
-		await importOriginal<typeof import("#lib/downloads/media-download-contract.ts")>();
+		await importOriginal<
+			typeof import("#lib/downloads/media-download-contract.ts")
+		>();
 	return {
 		...actual,
 		enqueueUnifiedMediaDownload: mocks.enqueueUnifiedMediaDownload,
@@ -126,12 +131,7 @@ function makeVideoMsg({
 		timestamp,
 		unsent: false,
 		type,
-		body: {
-			mediaId,
-			url,
-			contentType: "video/mp4",
-			looping,
-		},
+		body: { mediaId, url, contentType: "video/mp4", looping },
 		reactions: [],
 	} as unknown as ApiResponseMessage;
 }
@@ -171,7 +171,10 @@ function makeAlbumMsg({
 function apiErrorWithStatus(status: number): ApiError {
 	return new ApiError({
 		message: `HTTP ${status}`,
-		request: { method: "GET", path: "/v5/chat/media/shared/images/with-me/1001:2002" },
+		request: {
+			method: "GET",
+			path: "/v5/chat/media/shared/images/with-me/1001:2002",
+		},
 		response: { status, body: "" },
 	});
 }
@@ -253,10 +256,12 @@ describe("extractors", () => {
 			makeAlbumMsg({ id: "a4", albumId: 99, senderId: OUR_ID }),
 		];
 		const out = extractSharedAlbumsFromMessages(msgs, PARTNER_ID);
-		expect(out.map((a) => ({ id: a.albumId, v: a.albumViewable }))).toEqual([
-			{ id: 77, v: true },
-			{ id: 88, v: false },
-		]);
+		expect(out.map((a) => ({ id: a.albumId, v: a.albumViewable }))).toEqual(
+			[
+				{ id: 77, v: true },
+				{ id: 88, v: false },
+			],
+		);
 	});
 });
 
@@ -349,9 +354,15 @@ describe("ReceivedMediaState", () => {
 	});
 
 	it("rejects stale in-flight responses after account cache clear", async () => {
-		const deferred = Promise.withResolvers<
-			{ mediaId: number; url: string; createdTs: number; takenOnGrindr: boolean }[]
-		>();
+		const deferred =
+			Promise.withResolvers<
+				{
+					mediaId: number;
+					url: string;
+					createdTs: number;
+					takenOnGrindr: boolean;
+				}[]
+			>();
 		mocks.getImagesSharedWithMe.mockReturnValue(deferred.promise);
 		const state = new ReceivedMediaState({
 			ourProfileId: OUR_ID,

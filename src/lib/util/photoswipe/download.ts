@@ -29,9 +29,7 @@ export function applyPhotoSwipeDownload(
 		onSaveMore,
 	}: {
 		canDownload: (pswp: PhotoSwipe) => boolean;
-		onDownload: (
-			pswp: PhotoSwipe,
-		) => Promise<DownloadSnackbarState | null>;
+		onDownload: (pswp: PhotoSwipe) => Promise<DownloadSnackbarState | null>;
 		canDownloadAll?: (pswp: PhotoSwipe) => boolean;
 		onDownloadAll?: (
 			pswp: PhotoSwipe,
@@ -62,7 +60,10 @@ export function applyPhotoSwipeDownload(
 		if (snackbarEl) snackbarEl.hidden = true;
 	}
 
-	function showSnackbar(state: DownloadSnackbarState, pswp: PhotoSwipe): void {
+	function showSnackbar(
+		state: DownloadSnackbarState,
+		pswp: PhotoSwipe,
+	): void {
 		if (!snackbarEl || !messageEl || !moreBtn) return;
 		if (!isAccountEpochCurrent(capturedEpoch)) {
 			hideSnackbar();
@@ -289,8 +290,5 @@ export function applyPhotoSwipeDownload(
 		});
 	});
 
-	followLocaleWhileOpen({
-		lightbox,
-		apply: labelButton,
-	});
+	followLocaleWhileOpen({ lightbox, apply: labelButton });
 }

@@ -127,8 +127,9 @@
 						rawUrl: profileFullHttpsUrl(entry.mediaHash),
 						isVideoHint: false,
 						index: idx,
-						eligible: mediaHashPublicSchema.safeParse(entry.mediaHash)
-							.success,
+						eligible: mediaHashPublicSchema.safeParse(
+							entry.mediaHash,
+						).success,
 					}),
 				);
 				const saveMoreProfile = async () => ({
@@ -176,7 +177,9 @@
 								: null);
 						if (!source) {
 							return {
-								message: t("media.lightbox.downloadUnavailable"),
+								message: t(
+									"media.lightbox.downloadUnavailable",
+								),
 							};
 						}
 						const res = await enqueueUnifiedMediaDownload({
@@ -370,7 +373,10 @@
 		display: none;
 	}
 	:global {
-		.pswp--profile-carousel .pswp__button:not(.pswp__button--close):not(.pswp__button--download) {
+		.pswp--profile-carousel
+			.pswp__button:not(.pswp__button--close):not(
+				.pswp__button--download
+			) {
 			display: none;
 		}
 		.pswp--profile-reply .pswp__reply-composer {

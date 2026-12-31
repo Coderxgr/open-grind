@@ -159,11 +159,7 @@ describe("Selective Encrypted Backup & Restore v2 (BACKUP-01..16, RESTORE-01..30
 			});
 			expect(restored.kind).toBe("encrypted");
 			const avail = availableCategoriesOf(restored);
-			expect(avail).toEqual({
-				settings,
-				savedLocations,
-				savedPhrases,
-			});
+			expect(avail).toEqual({ settings, savedLocations, savedPhrases });
 		}
 	}, 30_000);
 
@@ -202,9 +198,9 @@ describe("Selective Encrypted Backup & Restore v2 (BACKUP-01..16, RESTORE-01..30
 		expect(merged.next.some((p) => p.content === "नमस्ते, कैसे हो?")).toBe(
 			true,
 		);
-		expect(merged.next.some((p) => p.content === "Line one\nLine two")).toBe(
-			true,
-		);
+		expect(
+			merged.next.some((p) => p.content === "Line one\nLine two"),
+		).toBe(true);
 
 		const replaced = resolveRestoredPhrases({
 			existing,

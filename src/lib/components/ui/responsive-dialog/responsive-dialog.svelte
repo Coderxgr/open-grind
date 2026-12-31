@@ -35,7 +35,7 @@
 	}
 
 	dismissOnBackGesture({
-		active: () => open,
+		active: () => open && !isDesktop.current,
 		dismiss: () => requestOpen(false),
 	});
 </script>

@@ -110,7 +110,11 @@ class AlbumDownloadsStore {
 		for (const item of this.items) {
 			if (ACTIVE_STATES.has(item.state)) {
 				const bps = this.liveMeta[item.id]?.bytesPerSecond;
-				if (typeof bps === "number" && Number.isFinite(bps) && bps > 0) {
+				if (
+					typeof bps === "number" &&
+					Number.isFinite(bps) &&
+					bps > 0
+				) {
 					sum += bps;
 				}
 			}
@@ -127,7 +131,10 @@ class AlbumDownloadsStore {
 		let queuedCount = 0;
 		for (const it of this.items) {
 			if (ACTIVE_STATES.has(it.state)) activeCount += 1;
-			else if (it.state === "PAUSED" || it.state === "WAITING_FOR_NETWORK") {
+			else if (
+				it.state === "PAUSED" ||
+				it.state === "WAITING_FOR_NETWORK"
+			) {
 				pausedCount += 1;
 			} else if (it.state === "QUEUED") {
 				queuedCount += 1;
@@ -138,7 +145,9 @@ class AlbumDownloadsStore {
 			pausedCount,
 			queuedCount,
 			speedBps: this.aggregateSpeedBps,
-			enabled: downloadPrefs.backgroundDownloads && downloadPrefs.notifications,
+			enabled:
+				downloadPrefs.backgroundDownloads &&
+				downloadPrefs.notifications,
 		});
 	}
 
@@ -485,7 +494,11 @@ class AlbumDownloadsStore {
 			clearTimeout(timer);
 			this.#retryTimers.delete(id);
 		}
-		if (item.state === "QUEUED" || item.state === "RETRY_WAIT" || item.state === "WAITING_FOR_NETWORK") {
+		if (
+			item.state === "QUEUED" ||
+			item.state === "RETRY_WAIT" ||
+			item.state === "WAITING_FOR_NETWORK"
+		) {
 			this.#pausedIds.add(id);
 			this.#setLiveMeta(id, null);
 			this.#patch(id, {
@@ -572,7 +585,8 @@ class AlbumDownloadsStore {
 		let count = 0;
 		for (const item of this.items) {
 			if (
-				(item.state === "PAUSED" || item.state === "WAITING_FOR_NETWORK") &&
+				(item.state === "PAUSED" ||
+					item.state === "WAITING_FOR_NETWORK") &&
 				this.#pendingSources.has(item.id)
 			) {
 				if (this.resume(item.id)) count += 1;
@@ -585,10 +599,7 @@ class AlbumDownloadsStore {
 	cancelAll(): number {
 		let count = 0;
 		for (const item of [...this.items]) {
-			if (
-				item.state !== "COMPLETED" &&
-				item.state !== "CANCELLED"
-			) {
+			if (item.state !== "COMPLETED" && item.state !== "CANCELLED") {
 				this.cancel(item.id);
 				count += 1;
 			}
@@ -790,8 +801,10 @@ class AlbumDownloadsStore {
 					taskId: id,
 					mediaCategory: source.mediaCategory,
 					resumeFromPart,
-					expectedTotalBytes: item.expectedTotalBytes ?? item.totalBytes ?? null,
-					expectedRepresentation: item.representationValidator ?? null,
+					expectedTotalBytes:
+						item.expectedTotalBytes ?? item.totalBytes ?? null,
+					expectedRepresentation:
+						item.representationValidator ?? null,
 					expectedPartialSha256: item.partialSha256 ?? null,
 				},
 			);
@@ -805,11 +818,14 @@ class AlbumDownloadsStore {
 					state: "PAUSED",
 					downloadedBytes: saved.pausedBytes ?? saved.sizeBytes,
 					totalBytes: saved.totalBytes ?? item.totalBytes,
-					expectedTotalBytes: saved.totalBytes ?? item.expectedTotalBytes ?? null,
+					expectedTotalBytes:
+						saved.totalBytes ?? item.expectedTotalBytes ?? null,
 					supportsRange: Boolean(saved.supportsRange),
-					representationValidator: saved.representationValidator ?? null,
+					representationValidator:
+						saved.representationValidator ?? null,
 					partialSha256: saved.partialSha256 ?? null,
-					resumeMode: saved.resumeMode ?? "restart-no-strong-validator",
+					resumeMode:
+						saved.resumeMode ?? "restart-no-strong-validator",
 					partialFileRef: id,
 					pauseReason: "user",
 					updatedAt: now,

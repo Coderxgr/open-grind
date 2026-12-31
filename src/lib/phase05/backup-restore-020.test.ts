@@ -47,14 +47,8 @@ function samplePayload(): BackupPayload {
 			navTabOrder: ["browse", "rightNow", "interest", "inbox"],
 			customThemes: [],
 		},
-		grid: {
-			profileGridColumns: "4",
-			cardDensity: "compact",
-		},
-		appSettings: {
-			units: "metric",
-			hapticFeedback: false,
-		},
+		grid: { profileGridColumns: "4", cardDensity: "compact" },
+		appSettings: { units: "metric", hapticFeedback: false },
 		places: [
 			{
 				id: "loc-1",
@@ -121,7 +115,10 @@ describe("Task 020 backup-restore-state & integrity", () => {
 				preview: {
 					kind: "legacy-unencrypted",
 					warning: "unencrypted-legacy-backup",
-					payload: { version: 1, appearance: { navBarStyle: "docked" } },
+					payload: {
+						version: 1,
+						appearance: { navBarStyle: "docked" },
+					},
 				},
 				selection: {
 					settings: false,
@@ -211,10 +208,16 @@ describe("Task 020 backup-restore-state & integrity", () => {
 		expect(parsed.kind).toBe("encrypted");
 
 		await expect(
-			decryptAndValidateBackup({ rawJson: raw, password: "WrongPassword#1234" }),
+			decryptAndValidateBackup({
+				rawJson: raw,
+				password: "WrongPassword#1234",
+			}),
 		).rejects.toThrow("decrypt-failed");
 
-		const tampered = { ...env, ciphertext: env.ciphertext.slice(0, -4) + "AAAA" };
+		const tampered = {
+			...env,
+			ciphertext: env.ciphertext.slice(0, -4) + "AAAA",
+		};
 		await expect(
 			decryptAndValidateBackup({
 				rawJson: JSON.stringify(tampered),

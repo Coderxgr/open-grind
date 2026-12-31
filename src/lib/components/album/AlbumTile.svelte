@@ -68,7 +68,7 @@
 	>
 		<Badge
 			variant="outline"
-			class="min-w-0 shrink border-white/15 text-white media-pill backdrop-filter-(--bd-chip)"
+			class="min-w-0 shrink border-white/15 media-pill text-white backdrop-filter-(--bd-chip)"
 		>
 			<span
 				class="truncate font-semibold"

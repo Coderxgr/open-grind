@@ -159,7 +159,9 @@
 										<DropdownMenu.Item
 											class="min-h-11 gap-2.5"
 											onSelect={() =>
-												albumExpiry.select(option.value)}
+												albumExpiry.select(
+													option.value,
+												)}
 										>
 											{#if option.value === albumExpiry.selected}
 												<CheckCircleIcon
@@ -167,7 +169,8 @@
 													class="size-5 text-primary"
 												/>
 											{:else}
-												<span class="size-5 shrink-0"></span>
+												<span class="size-5 shrink-0"
+												></span>
 											{/if}
 											<span>{option.label}</span>
 										</DropdownMenu.Item>

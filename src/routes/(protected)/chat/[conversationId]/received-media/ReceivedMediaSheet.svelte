@@ -32,10 +32,7 @@
 	let {
 		open = $bindable(false),
 		conversationState,
-	}: {
-		open: boolean;
-		conversationState: ConversationState;
-	} = $props();
+	}: { open: boolean; conversationState: ConversationState } = $props();
 
 	let mediaState = $state<ReceivedMediaState | null>(null);
 	let confirmPreview = $state<BatchPreviewInfo | null>(null);
@@ -99,7 +96,9 @@
 				? t("chat.receivedMedia.counts.loadedPartial", { count })
 				: t("chat.receivedMedia.counts.loaded", { count });
 		}
-		return t("chat.receivedMedia.counts.loaded", { count: s.albums.length });
+		return t("chat.receivedMedia.counts.loaded", {
+			count: s.albums.length,
+		});
 	});
 
 	const canLoadMore = $derived.by(() => {
@@ -334,8 +333,10 @@
 						class={[
 							"min-h-11 px-2 text-sm font-medium transition-colors",
 							{
-								"border-b-2 border-primary text-foreground": active,
-								"text-muted-foreground hover:text-foreground": !active,
+								"border-b-2 border-primary text-foreground":
+									active,
+								"text-muted-foreground hover:text-foreground":
+									!active,
 							},
 						]}
 						onclick={() => mediaState?.setTab(tab.id)}
@@ -345,7 +346,9 @@
 				{/each}
 			</div>
 
-			<div class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-1.5 text-xs text-muted-foreground">
+			<div
+				class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-1.5 text-xs text-muted-foreground"
+			>
 				<span>{activeCountLabel}</span>
 				<div class="flex items-center gap-2">
 					{#if (mediaState.activeTab === "photos" && mediaState.photosUsedFallback) || (mediaState.activeTab === "albums" && mediaState.albumsUsedFallback)}
@@ -377,7 +380,8 @@
 							size="sm"
 							disabled={mediaState.photosState === "paginating" ||
 								mediaState.videosState === "paginating"}
-							onclick={() => void mediaState?.loadOneMoreHistoryPage()}
+							onclick={() =>
+								void mediaState?.loadOneMoreHistoryPage()}
 						>
 							{t("chat.receivedMedia.loadMore")}
 						</Button>
@@ -385,7 +389,9 @@
 				{/if}
 			</div>
 
-			<div class="flex items-center justify-between gap-2 border-t border-border bg-card px-3 py-2.5">
+			<div
+				class="flex items-center justify-between gap-2 border-t border-border bg-card px-3 py-2.5"
+			>
 				{#if mediaState.selectionMode}
 					<div class="flex min-w-0 items-center gap-1.5">
 						<span class="truncate text-xs font-medium">
@@ -408,7 +414,8 @@
 								variant="ghost"
 								size="sm"
 								class="h-8 px-2 text-xs"
-								onclick={() => mediaState?.clearActiveSelection()}
+								onclick={() =>
+									mediaState?.clearActiveSelection()}
 							>
 								{t("chat.receivedMedia.clearSelection")}
 							</Button>
@@ -417,10 +424,14 @@
 					<Button
 						type="button"
 						size="sm"
-						disabled={mediaState.selectedCount === 0 || mediaState.submitting}
+						disabled={mediaState.selectedCount === 0 ||
+							mediaState.submitting}
 						onclick={() => requestBatch("selected")}
 					>
-						<DownloadSimpleIcon class="me-1.5 size-4" aria-hidden="true" />
+						<DownloadSimpleIcon
+							class="me-1.5 size-4"
+							aria-hidden="true"
+						/>
 						{t("chat.receivedMedia.downloadSelected")}
 					</Button>
 				{:else}
@@ -434,7 +445,10 @@
 						disabled={!activeHasItems || mediaState.submitting}
 						onclick={() => requestBatch("all-loaded")}
 					>
-						<DownloadSimpleIcon class="me-1.5 size-4" aria-hidden="true" />
+						<DownloadSimpleIcon
+							class="me-1.5 size-4"
+							aria-hidden="true"
+						/>
 						{t("chat.receivedMedia.downloadAll")}
 					</Button>
 				{/if}

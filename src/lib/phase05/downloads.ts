@@ -132,10 +132,13 @@ export function pickNextScheduledJob<
 				? job.priority
 				: "NORMAL";
 		const ageMs = Math.max(0, nowMs - job.createdAt);
-		const score = PRIORITY_RANK[p] + Math.min(3, ageMs / STARVATION_BOOST_MS);
+		const score =
+			PRIORITY_RANK[p] + Math.min(3, ageMs / STARVATION_BOOST_MS);
 		if (
 			score > bestScore ||
-			(score === bestScore && best !== null && job.createdAt < best.createdAt)
+			(score === bestScore &&
+				best !== null &&
+				job.createdAt < best.createdAt)
 		) {
 			best = job;
 			bestScore = score;

@@ -19,6 +19,7 @@
 		helpUrl,
 		secondaryUrl,
 		secondaryLabel,
+		onCloseAutoFocus,
 	}: {
 		open: boolean;
 		title: string;
@@ -26,6 +27,7 @@
 		helpUrl: string;
 		secondaryUrl?: string;
 		secondaryLabel?: string;
+		onCloseAutoFocus?: (event: Event) => void;
 	} = $props();
 
 	function openAllowedLink(url: string): void {
@@ -44,15 +46,20 @@
 <Dialog.Root bind:open>
 	<Dialog.Content
 		showCloseButton={false}
+		{onCloseAutoFocus}
 		class="max-h-[85dvh] overflow-y-auto rounded-3xl border border-border bg-card p-6 text-center sm:max-w-md"
 	>
 		<Dialog.Header class="items-center gap-2 text-center">
-			<Dialog.Title class="text-lg font-bold tracking-tight text-foreground">
+			<Dialog.Title
+				class="text-lg font-bold tracking-tight text-foreground"
+			>
 				{title}
 			</Dialog.Title>
 		</Dialog.Header>
 
-		<div class="flex flex-col gap-3 py-1 text-sm leading-relaxed text-muted-foreground">
+		<div
+			class="flex flex-col gap-3 py-1 text-sm leading-relaxed text-muted-foreground"
+		>
 			{#each paragraphs as paragraph, idx (idx)}
 				<p>{paragraph}</p>
 			{/each}
@@ -68,19 +75,19 @@
 		</div>
 
 		<Dialog.Footer
-			class="mt-2 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-center"
+			class="mt-2 flex flex-row flex-wrap-reverse items-stretch justify-center gap-2.5 sm:flex-row sm:justify-center"
 		>
 			<Button
 				type="button"
 				variant="outline"
-				class="min-h-11 flex-1 rounded-full"
+				class="min-h-11 min-w-[min(100%,7.5rem)] flex-1 basis-[calc(50%-0.3125rem)] rounded-full px-4 py-2 text-center leading-tight whitespace-normal"
 				onclick={() => (open = false)}
 			>
 				{t("settings.account.guidance.close")}
 			</Button>
 			<Button
 				type="button"
-				class="min-h-11 flex-1 rounded-full"
+				class="min-h-11 min-w-[min(100%,7.5rem)] flex-1 basis-[calc(50%-0.3125rem)] rounded-full px-4 py-2 text-center leading-tight whitespace-normal"
 				onclick={() => openAllowedLink(helpUrl)}
 			>
 				{t("settings.account.guidance.openHelpCenter")}

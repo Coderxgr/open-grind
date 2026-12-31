@@ -122,8 +122,7 @@ function configure({
 		const out: ViewerBatchItem[] = [];
 		for (let i = 0; i < total; i += 1) {
 			const data = pswp.getItemData(i);
-			const raw =
-				data?.src ?? data?.element?.getAttribute("href") ?? "";
+			const raw = data?.src ?? data?.element?.getAttribute("href") ?? "";
 			const extracted = extractSourceHttpsUrl(raw);
 			out.push({
 				origin: "chat-image",

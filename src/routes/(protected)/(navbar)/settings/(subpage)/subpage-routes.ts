@@ -114,6 +114,10 @@ export const settingsSubpages: Readonly<Record<string, SubpageRoute>> = {
 		title: "settings.app.sections.network",
 		back: "/settings/app/storage",
 	},
+	[`${base}/app/custom-update`]: {
+		title: "settings.customUpdate.title",
+		back: "/settings/app/storage",
+	},
 	[`${base}/app/accounts`]: {
 		title: "settings.app.sections.accounts",
 		back: "/settings",

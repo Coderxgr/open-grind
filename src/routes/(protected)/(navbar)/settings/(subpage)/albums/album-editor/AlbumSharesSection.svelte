@@ -104,7 +104,9 @@
 			onSharedCountChange?.(uniqueIds.length);
 			onLoadStateChange?.("ready");
 			if (uniqueIds.length > 0) {
-				const resolved = await resolvePage(uniqueIds.slice(0, PAGE_SIZE));
+				const resolved = await resolvePage(
+					uniqueIds.slice(0, PAGE_SIZE),
+				);
 				if (!isCurrent(gen)) return;
 				shares = resolved;
 			}
@@ -357,9 +359,7 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{t("media.albums.sharedWith.unshareConfirm.title", {
-					name: pendingUnshare
-						? displayNameFor(pendingUnshare)
-						: "",
+					name: pendingUnshare ? displayNameFor(pendingUnshare) : "",
 				})}
 			</AlertDialog.Title>
 			<AlertDialog.Description>

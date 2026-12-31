@@ -4,6 +4,7 @@ import type { NativeInsets } from "#lib/platform/native-insets.ts";
 declare global {
 	const __DEMO__: boolean;
 	const __SCREENSHOTS__: boolean;
+	const __DEVELOPER_SETTINGS__: boolean;
 
 	namespace App {
 		interface Error {

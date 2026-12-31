@@ -178,8 +178,6 @@ export function buildSameSidePhotoSequence(
 			timestamp: m.body.createdAt ?? m.timestamp,
 		});
 	}
-	sequence.sort(
-		(a, b) => a.timestamp - b.timestamp || a.mediaId - b.mediaId,
-	);
+	sequence.sort((a, b) => a.timestamp - b.timestamp || a.mediaId - b.mediaId);
 	return sequence;
 }

@@ -251,7 +251,10 @@
 		<div role="listitem">
 			<AddTile
 				label={add.label}
-				class={["w-full rounded-xl border border-dashed border-border", aspectClass]}
+				class={[
+					"w-full rounded-xl border border-dashed border-border",
+					aspectClass,
+				]}
 				disabled={add.disabled}
 				attach={tiles.item(ADD_TILE_KEY)}
 				onclick={add.onclick}

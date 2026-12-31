@@ -115,7 +115,9 @@
 
 	function requestDelete(contentId: number): void {
 		if (busy) return;
-		const item = draft.content.find((entry) => entry.contentId === contentId);
+		const item = draft.content.find(
+			(entry) => entry.contentId === contentId,
+		);
 		if (!item) return;
 		pendingDelete = item;
 	}
@@ -165,9 +167,7 @@
 		if (next === previous) return;
 		const contentIds = next.map((item) => item.contentId);
 		if (
-			contentIds.every(
-				(id, index) => id === previous[index]?.contentId,
-			)
+			contentIds.every((id, index) => id === previous[index]?.contentId)
 		) {
 			return;
 		}
@@ -186,7 +186,9 @@
 				);
 			} else {
 				showErrorToast({
-					label: t("media.albums.editor.content.errors.reorderFailed"),
+					label: t(
+						"media.albums.editor.content.errors.reorderFailed",
+					),
 					error,
 				});
 			}

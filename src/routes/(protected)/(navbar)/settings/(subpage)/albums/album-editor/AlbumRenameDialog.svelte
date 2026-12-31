@@ -56,9 +56,15 @@
 					autocomplete="off"
 					autofocus
 				/>
-				<div class="flex items-center justify-between gap-2 px-1 text-xs">
+				<div
+					class="flex items-center justify-between gap-2 px-1 text-xs"
+				>
 					{#if tooLong}
-						<span id={errorId} role="alert" class="text-destructive">
+						<span
+							id={errorId}
+							role="alert"
+							class="text-destructive"
+						>
 							{t("media.albums.editor.name.tooLong")}
 						</span>
 					{:else}

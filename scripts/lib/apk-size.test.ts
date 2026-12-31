@@ -4,7 +4,9 @@ import path from "node:path";
 
 import { auditApkBuffer } from "../../scripts/check-apk-size";
 
-function buildSyntheticZip(entries: Array<{ name: string; data: Buffer }>): Buffer {
+function buildSyntheticZip(
+	entries: Array<{ name: string; data: Buffer }>,
+): Buffer {
 	const locals: Buffer[] = [];
 	const cds: Buffer[] = [];
 	let offset = 0;
@@ -45,7 +47,10 @@ describe("APK size regression gate", () => {
 	it("passes clean arm64-only APK within baseline", () => {
 		const buf = buildSyntheticZip([
 			{ name: "classes.dex", data: Buffer.alloc(1024, 1) },
-			{ name: "lib/arm64-v8a/libopen_grind_lib.so", data: Buffer.alloc(2048, 2) },
+			{
+				name: "lib/arm64-v8a/libopen_grind_lib.so",
+				data: Buffer.alloc(2048, 2),
+			},
 		]);
 		const res = auditApkBuffer("test-arm64.apk", buf, {
 			arm64Only: true,

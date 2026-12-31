@@ -3,18 +3,11 @@ import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 
-const tauriMocks = vi.hoisted(() => ({
-	invoke: vi.fn(),
-	listen: vi.fn(),
-}));
+const tauriMocks = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 
-vi.mock("@tauri-apps/api/core", () => ({
-	invoke: tauriMocks.invoke,
-}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriMocks.invoke }));
 
-vi.mock("@tauri-apps/api/event", () => ({
-	listen: tauriMocks.listen,
-}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: tauriMocks.listen }));
 
 import { albumDownloadsStore } from "#lib/downloads/album-downloads.svelte.ts";
 import {
@@ -47,8 +40,14 @@ function startRangeFixtureServer(
 			const current = mode();
 			const range = req.headers.range;
 			res.setHeader("Content-Type", "video/mp4");
-			res.setHeader("Accept-Ranges", current === "ignore-range" ? "none" : "bytes");
-			res.setHeader("ETag", current === "etag-mismatch" ? '"v2"' : '"v1"');
+			res.setHeader(
+				"Accept-Ranges",
+				current === "ignore-range" ? "none" : "bytes",
+			);
+			res.setHeader(
+				"ETag",
+				current === "etag-mismatch" ? '"v2"' : '"v1"',
+			);
 
 			if (current === "range" && typeof range === "string") {
 				const m = /^bytes=(\d+)-(\d*)$/.exec(range.trim());
@@ -70,7 +69,10 @@ function startRangeFixtureServer(
 					: payload.length - 1;
 				const slice = payload.subarray(start, end + 1);
 				res.statusCode = 206;
-				res.setHeader("Content-Range", `bytes ${start}-${end}/${payload.length}`);
+				res.setHeader(
+					"Content-Range",
+					`bytes ${start}-${end}/${payload.length}`,
+				);
 				res.setHeader("Content-Length", String(slice.length));
 				res.end(slice);
 				return;
@@ -81,14 +83,21 @@ function startRangeFixtureServer(
 		});
 		server.listen(0, "127.0.0.1", () => {
 			const addr = server.address() as AddressInfo;
-			resolve({ server, url: `http://127.0.0.1:${addr.port}/fixture.mp4` });
+			resolve({
+				server,
+				url: `http://127.0.0.1:${addr.port}/fixture.mp4`,
+			});
 		});
 	});
 }
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	tauriMocks.invoke.mockResolvedValue({ version: 2, profileId: "1001", items: [] });
+	tauriMocks.invoke.mockResolvedValue({
+		version: 2,
+		profileId: "1001",
+		items: [],
+	});
 	tauriMocks.listen.mockResolvedValue(() => {});
 });
 
@@ -128,7 +137,12 @@ describe("priority scheduler and speed limits (SCHEDULER-029)", () => {
 			{ id: "high", priority: "HIGH", createdAt: now },
 		];
 		expect(pickNextScheduledJob(jobs, now)?.id).toBe("high");
-		expect(pickNextScheduledJob(jobs.filter((j) => j.id !== "high"), now)?.id).toBe("normal");
+		expect(
+			pickNextScheduledJob(
+				jobs.filter((j) => j.id !== "high"),
+				now,
+			)?.id,
+		).toBe("normal");
 	});
 
 	it("prevents permanent starvation of LOW priority jobs", () => {
@@ -146,9 +160,23 @@ describe("priority scheduler and speed limits (SCHEDULER-029)", () => {
 		expect(cyclePriority("LOW")).toBe("HIGH");
 		expect(SPEED_LIMIT_PRESETS).toContain(0);
 		expect(SPEED_LIMIT_PRESETS).toContain(1024 * 1024);
-		expect(computeRetryDelayMs({ attempt: 0, retryAfterSeconds: 12 })).toBe(12_000);
-		expect(computeEtaSeconds({ downloadedBytes: 100, totalBytes: 1100, bytesPerSecond: 100 })).toBe(10);
-		expect(computeEtaSeconds({ downloadedBytes: 100, totalBytes: null, bytesPerSecond: 100 })).toBeNull();
+		expect(computeRetryDelayMs({ attempt: 0, retryAfterSeconds: 12 })).toBe(
+			12_000,
+		);
+		expect(
+			computeEtaSeconds({
+				downloadedBytes: 100,
+				totalBytes: 1100,
+				bytesPerSecond: 100,
+			}),
+		).toBe(10);
+		expect(
+			computeEtaSeconds({
+				downloadedBytes: 100,
+				totalBytes: null,
+				bytesPerSecond: 100,
+			}),
+		).toBeNull();
 	});
 
 	it("clamps and persists DownloadPrefsStore v2 settings", () => {
@@ -225,7 +253,10 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 				expectedEtag: null,
 				responseEtag: null,
 			}),
-		).toEqual({ action: "restart", reason: "strong-validator-unavailable" });
+		).toEqual({
+			action: "restart",
+			reason: "strong-validator-unavailable",
+		});
 
 		// INTEGRITY-0291-06: Invalid Content-Range rejection
 		expect(
@@ -259,7 +290,10 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 				responseEtag: null,
 				expectedTotalBytes: 500,
 			}),
-		).toEqual({ action: "restart", reason: "strong-validator-unavailable" });
+		).toEqual({
+			action: "restart",
+			reason: "strong-validator-unavailable",
+		});
 
 		// HTTP 416 WITH matching strong ETag and exact length reconciles complete
 		expect(
@@ -302,10 +336,15 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 			if (typeof range === "string") {
 				const m = /^bytes=(\d+)-(\d*)$/.exec(range.trim());
 				const start = Number.parseInt(m?.[1] ?? "0", 10);
-				const end = m?.[2] ? Number.parseInt(m[2], 10) : payload.length - 1;
+				const end = m?.[2]
+					? Number.parseInt(m[2], 10)
+					: payload.length - 1;
 				const slice = payload.subarray(start, end + 1);
 				res.statusCode = 206;
-				res.setHeader("Content-Range", `bytes ${start}-${end}/${payload.length}`);
+				res.setHeader(
+					"Content-Range",
+					`bytes ${start}-${end}/${payload.length}`,
+				);
 				res.setHeader("Content-Length", String(slice.length));
 				res.end(slice);
 				return;
@@ -314,15 +353,21 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 			res.setHeader("Content-Length", String(payload.length));
 			res.end(payload);
 		});
-		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", () => resolve()),
+		);
 		const addr = server.address() as AddressInfo;
 		const url = `http://127.0.0.1:${addr.port}/same-len.mp4`;
 
 		try {
-			const part1Res = await fetch(url, { headers: { Range: "bytes=0-32767" } });
+			const part1Res = await fetch(url, {
+				headers: { Range: "bytes=0-32767" },
+			});
 			const part1 = Buffer.from(await part1Res.arrayBuffer());
 			serveB = true;
-			const part2Res = await fetch(url, { headers: { Range: `bytes=${part1.length}-` } });
+			const part2Res = await fetch(url, {
+				headers: { Range: `bytes=${part1.length}-` },
+			});
 			const decision = evaluateRangeResponse({
 				status: part2Res.status,
 				requestedOffset: part1.length,
@@ -347,17 +392,24 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 		for (let i = 0; i < payload.length; i += 1) payload[i] = i % 251;
 		const expectedHash = sha256Hex(payload);
 		let mode: "range" | "ignore-range" | "etag-mismatch" = "range";
-		const { server, url } = await startRangeFixtureServer(payload, () => mode);
+		const { server, url } = await startRangeFixtureServer(
+			payload,
+			() => mode,
+		);
 
 		try {
 			// Part 1: fetch first 64 KiB
-			const part1Res = await fetch(url, { headers: { Range: "bytes=0-65535" } });
+			const part1Res = await fetch(url, {
+				headers: { Range: "bytes=0-65535" },
+			});
 			expect(part1Res.status).toBe(206);
 			const part1 = Buffer.from(await part1Res.arrayBuffer());
 			expect(part1.length).toBe(65_536);
 
 			// Part 2: resume from byte 65536
-			const part2Res = await fetch(url, { headers: { Range: `bytes=${part1.length}-` } });
+			const part2Res = await fetch(url, {
+				headers: { Range: `bytes=${part1.length}-` },
+			});
 			expect(part2Res.status).toBe(206);
 			const decision = evaluateRangeResponse({
 				status: part2Res.status,
@@ -366,14 +418,20 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 				expectedEtag: '"v1"',
 				responseEtag: part2Res.headers.get("etag"),
 			});
-			expect(decision).toEqual({ action: "append", start: 65_536, total: payload.length });
+			expect(decision).toEqual({
+				action: "append",
+				start: 65_536,
+				total: payload.length,
+			});
 			const part2 = Buffer.from(await part2Res.arrayBuffer());
 			const combined = Buffer.concat([part1, part2]);
 			expect(sha256Hex(combined)).toBe(expectedHash);
 
 			// Server ignores Range -> 200 OK triggers restart (never appends!)
 			mode = "ignore-range";
-			const fallbackRes = await fetch(url, { headers: { Range: `bytes=${part1.length}-` } });
+			const fallbackRes = await fetch(url, {
+				headers: { Range: `bytes=${part1.length}-` },
+			});
 			expect(
 				evaluateRangeResponse({
 					status: fallbackRes.status,
@@ -386,7 +444,9 @@ describe("HTTP Range validator and local fixture server (RANGE-029 / INTEGRITY-0
 
 			// 416 beyond EOF
 			mode = "range";
-			const eofRes = await fetch(url, { headers: { Range: `bytes=${payload.length}-` } });
+			const eofRes = await fetch(url, {
+				headers: { Range: `bytes=${payload.length}-` },
+			});
 			expect(eofRes.status).toBe(416);
 		} finally {
 			server.close();
@@ -418,14 +478,18 @@ describe("schema migration, bulk controls, and security (RECOVERY-029 / SECURITY
 		};
 		const parsed = downloadsManifestSchema.safeParse(legacyV1);
 		expect(parsed.success).toBe(true);
-		expect(parsed.data?.items[0]?.fileUri).toBe("content://media/external/downloads/1");
+		expect(parsed.data?.items[0]?.fileUri).toBe(
+			"content://media/external/downloads/1",
+		);
 		expect(parsed.data?.items[0]?.sha256).toBe("a".repeat(64));
 	});
 
 	it("rejects traversal filenames and preserves completed records during cancelAll", async () => {
 		expect(sanitizeDownloadFilename("../secret.jpg")).toBeNull();
 		expect(sanitizeDownloadFilename("CON.mp4")).toBeNull();
-		expect(sanitizeDownloadFilename("opengrind-video-01-1234abcd.mp4")).not.toBeNull();
+		expect(
+			sanitizeDownloadFilename("opengrind-video-01-1234abcd.mp4"),
+		).not.toBeNull();
 
 		const completed = {
 			...createQueuedDownloadItem({
@@ -463,14 +527,22 @@ describe("schema migration, bulk controls, and security (RECOVERY-029 / SECURITY
 		await albumDownloadsStore.load("1001");
 		expect(albumDownloadsStore.resume("dl-paused")).toBe(false);
 		expect(
-			albumDownloadsStore.items.find((i) => i.id === "dl-paused")?.needsSourceRefresh,
+			albumDownloadsStore.items.find((i) => i.id === "dl-paused")
+				?.needsSourceRefresh,
 		).toBe(true);
 
 		const cancelled = albumDownloadsStore.cancelAll();
 		expect(cancelled).toBe(1);
-		expect(albumDownloadsStore.items.find((i) => i.id === "dl-done")?.state).toBe("COMPLETED");
-		expect(albumDownloadsStore.items.find((i) => i.id === "dl-paused")?.state).toBe("CANCELLED");
-		expect(tauriMocks.invoke).toHaveBeenCalledWith("download_cleanup_partial", { taskId: "dl-paused" });
+		expect(
+			albumDownloadsStore.items.find((i) => i.id === "dl-done")?.state,
+		).toBe("COMPLETED");
+		expect(
+			albumDownloadsStore.items.find((i) => i.id === "dl-paused")?.state,
+		).toBe("CANCELLED");
+		expect(tauriMocks.invoke).toHaveBeenCalledWith(
+			"download_cleanup_partial",
+			{ taskId: "dl-paused" },
+		);
 	});
 
 	it("clears partialSha256 and sets honest resumeMode on cancel/completion and preserves user-paused on reload (INTEGRITY-0291-16..18)", async () => {
@@ -503,19 +575,24 @@ describe("schema migration, bulk controls, and security (RECOVERY-029 / SECURITY
 		});
 
 		await albumDownloadsStore.load("1001");
-		const loaded = albumDownloadsStore.items.find((i) => i.id === "dl-user-paused");
+		const loaded = albumDownloadsStore.items.find(
+			(i) => i.id === "dl-user-paused",
+		);
 		expect(loaded?.state).toBe("PAUSED");
 		expect(loaded?.pauseReason).toBe("user");
 		expect(loaded?.supportsRange).toBe(false);
 		expect(loaded?.partialSha256).toBe("b".repeat(64));
 
 		albumDownloadsStore.cancel("dl-user-paused");
-		const afterCancel = albumDownloadsStore.items.find((i) => i.id === "dl-user-paused");
+		const afterCancel = albumDownloadsStore.items.find(
+			(i) => i.id === "dl-user-paused",
+		);
 		expect(afterCancel?.state).toBe("CANCELLED");
 		expect(afterCancel?.partialSha256).toBeNull();
 		expect(afterCancel?.partialFileRef).toBeNull();
-		expect(tauriMocks.invoke).toHaveBeenCalledWith("download_cleanup_partial", {
-			taskId: "dl-user-paused",
-		});
+		expect(tauriMocks.invoke).toHaveBeenCalledWith(
+			"download_cleanup_partial",
+			{ taskId: "dl-user-paused" },
+		);
 	});
 });

@@ -34,28 +34,29 @@ afterEach(() => {
 describe("SavedPhraseDialog save blink regression", () => {
 	it("never flashes duplicate error while saving and closing a new phrase", async () => {
 		let resolveSave!: (value: unknown) => void;
-		invokeMock.mockImplementation((cmd: string, args: Record<string, unknown>) => {
-			if (cmd === "chat_quick_replies_load") {
-				return Promise.resolve({
-					version: 1,
-					profileId: "p1",
-					categories: [],
-					replies: [],
-				});
-			}
-			if (cmd === "chat_quick_replies_save") {
-				return new Promise((resolve) => {
-					resolveSave = () => resolve(args.record);
-				});
-			}
-			return Promise.resolve(null);
-		});
+		invokeMock.mockImplementation(
+			(cmd: string, args: Record<string, unknown>) => {
+				if (cmd === "chat_quick_replies_load") {
+					return Promise.resolve({
+						version: 1,
+						profileId: "p1",
+						categories: [],
+						replies: [],
+					});
+				}
+				if (cmd === "chat_quick_replies_save") {
+					return new Promise((resolve) => {
+						resolveSave = () => resolve(args.record);
+					});
+				}
+				return Promise.resolve(null);
+			},
+		);
 
 		const { quickRepliesStore } = await import("./quick-replies.svelte.ts");
 		await quickRepliesStore.load("p1");
-		const { default: SavedPhraseDialog } = await import(
-			"./SavedPhraseDialog.svelte"
-		);
+		const { default: SavedPhraseDialog } =
+			await import("./SavedPhraseDialog.svelte");
 
 		testing.render(SavedPhraseDialog, { open: true, mode: "create" });
 		const input = testing.screen.getByPlaceholderText("Phrase");
@@ -109,9 +110,8 @@ describe("SavedPhraseDialog save blink regression", () => {
 
 		const { quickRepliesStore } = await import("./quick-replies.svelte.ts");
 		await quickRepliesStore.load("p2");
-		const { default: SavedPhraseDialog } = await import(
-			"./SavedPhraseDialog.svelte"
-		);
+		const { default: SavedPhraseDialog } =
+			await import("./SavedPhraseDialog.svelte");
 
 		testing.render(SavedPhraseDialog, { open: true, mode: "create" });
 		const input = testing.screen.getByPlaceholderText("Phrase");

@@ -62,7 +62,8 @@ export function openReceivedPhotoLightbox({
 		onClosed,
 		configure: (lightbox) => {
 			applyPhotoSwipeDownload(lightbox, {
-				canDownload: (pswp) => Boolean(batchItems[pswp.currIndex]?.eligible),
+				canDownload: (pswp) =>
+					Boolean(batchItems[pswp.currIndex]?.eligible),
 				canDownloadAll: () =>
 					countRemainingViewerItems({ items: batchItems }) > 0,
 				onDownloadAll: saveMore,
@@ -100,9 +101,7 @@ export function openReceivedPhotoLightbox({
 							remainingCount,
 						};
 					}
-					return {
-						message: t("media.lightbox.downloadUnavailable"),
-					};
+					return { message: t("media.lightbox.downloadUnavailable") };
 				},
 			});
 		},
@@ -167,7 +166,8 @@ export function openReceivedVideoLightbox({
 		onClosed,
 		configure: (lightbox) => {
 			applyPhotoSwipeDownload(lightbox, {
-				canDownload: (pswp) => Boolean(batchItems[pswp.currIndex]?.eligible),
+				canDownload: (pswp) =>
+					Boolean(batchItems[pswp.currIndex]?.eligible),
 				canDownloadAll: () =>
 					countRemainingViewerItems({ items: batchItems }) > 0,
 				onDownloadAll: saveMore,
@@ -206,9 +206,7 @@ export function openReceivedVideoLightbox({
 							remainingCount,
 						};
 					}
-					return {
-						message: t("media.lightbox.downloadUnavailable"),
-					};
+					return { message: t("media.lightbox.downloadUnavailable") };
 				},
 			});
 		},

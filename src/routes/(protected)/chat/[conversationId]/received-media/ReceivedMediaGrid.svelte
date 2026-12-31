@@ -41,22 +41,37 @@
 			{/each}
 		</div>
 	{:else if mediaState.photosState === "auth-error"}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-			<LockSimpleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+		>
+			<LockSimpleIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="max-w-xs text-sm text-muted-foreground">
 				{t("chat.receivedMedia.errors.authFailed")}
 			</p>
 		</div>
 	{:else if mediaState.photosState === "unavailable"}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-			<WarningCircleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+		>
+			<WarningCircleIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="max-w-xs text-sm text-muted-foreground">
 				{t("chat.receivedMedia.errors.unavailable")}
 			</p>
 		</div>
 	{:else if mediaState.photosState === "error" && mediaState.photos.length === 0}
-		<div class="flex flex-col items-center justify-center gap-3 py-16 text-center">
-			<WarningCircleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-3 py-16 text-center"
+		>
+			<WarningCircleIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="max-w-xs text-sm text-muted-foreground">
 				{t("chat.receivedMedia.errors.loadFailed")}
 			</p>
@@ -70,8 +85,13 @@
 			</Button>
 		</div>
 	{:else if mediaState.photos.length === 0}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-			<ImagesIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+		>
+			<ImagesIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="text-sm font-medium">
 				{t("chat.receivedMedia.empty.photosTitle")}
 			</p>
@@ -85,7 +105,9 @@
 				{@const selected = mediaState.selectedPhotos.has(photo.id)}
 				<button
 					type="button"
-					aria-pressed={mediaState.selectionMode ? selected : undefined}
+					aria-pressed={mediaState.selectionMode
+						? selected
+						: undefined}
 					aria-label={t("chat.messagePreview.photo")}
 					class={[
 						"relative aspect-square overflow-hidden rounded-lg bg-card focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
@@ -104,10 +126,12 @@
 					{#if mediaState.selectionMode}
 						<span
 							class={[
-								"absolute top-1.5 end-1.5 inline-flex size-6 items-center justify-center rounded-full border",
+								"absolute end-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-full border",
 								{
-									"border-primary bg-primary text-primary-foreground": selected,
-									"border-white/80 bg-black/40 text-transparent": !selected,
+									"border-primary bg-primary text-primary-foreground":
+										selected,
+									"border-white/80 bg-black/40 text-transparent":
+										!selected,
 								},
 							]}
 							aria-hidden="true"
@@ -121,15 +145,25 @@
 	{/if}
 {:else if mediaState.activeTab === "videos"}
 	{#if mediaState.videosState === "unavailable"}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-			<WarningCircleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+		>
+			<WarningCircleIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="max-w-xs text-sm text-muted-foreground">
 				{t("chat.receivedMedia.errors.unavailable")}
 			</p>
 		</div>
 	{:else if mediaState.videos.length === 0}
-		<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-			<FilmStripIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+		<div
+			class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+		>
+			<FilmStripIcon
+				class="size-8 text-muted-foreground"
+				aria-hidden="true"
+			/>
 			<p class="text-sm font-medium">
 				{t("chat.receivedMedia.empty.videosTitle")}
 			</p>
@@ -143,7 +177,9 @@
 				{@const selected = mediaState.selectedVideos.has(video.id)}
 				<button
 					type="button"
-					aria-pressed={mediaState.selectionMode ? selected : undefined}
+					aria-pressed={mediaState.selectionMode
+						? selected
+						: undefined}
 					aria-label={t("chat.messagePreview.video")}
 					class={[
 						"relative flex aspect-[4/3] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-border bg-card p-3 text-center focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
@@ -154,7 +190,11 @@
 							? mediaState.toggleItem(video.id)
 							: onOpenVideo(idx)}
 				>
-					<PlayCircleIcon class="size-10 text-primary" weight="fill" aria-hidden="true" />
+					<PlayCircleIcon
+						class="size-10 text-primary"
+						weight="fill"
+						aria-hidden="true"
+					/>
 					<span class="text-xs font-medium">
 						{video.looping
 							? t("chat.receivedMedia.badges.looping")
@@ -166,10 +206,12 @@
 					{#if mediaState.selectionMode}
 						<span
 							class={[
-								"absolute top-2 end-2 inline-flex size-6 items-center justify-center rounded-full border",
+								"absolute end-2 top-2 inline-flex size-6 items-center justify-center rounded-full border",
 								{
-									"border-primary bg-primary text-primary-foreground": selected,
-									"border-border bg-background/80 text-transparent": !selected,
+									"border-primary bg-primary text-primary-foreground":
+										selected,
+									"border-border bg-background/80 text-transparent":
+										!selected,
 								},
 							]}
 							aria-hidden="true"
@@ -188,22 +230,37 @@
 		{/each}
 	</div>
 {:else if mediaState.albumsState === "auth-error"}
-	<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-		<LockSimpleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+	<div
+		class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+	>
+		<LockSimpleIcon
+			class="size-8 text-muted-foreground"
+			aria-hidden="true"
+		/>
 		<p class="max-w-xs text-sm text-muted-foreground">
 			{t("chat.receivedMedia.errors.authFailed")}
 		</p>
 	</div>
 {:else if mediaState.albumsState === "unavailable"}
-	<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-		<WarningCircleIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+	<div
+		class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+	>
+		<WarningCircleIcon
+			class="size-8 text-muted-foreground"
+			aria-hidden="true"
+		/>
 		<p class="max-w-xs text-sm text-muted-foreground">
 			{t("chat.receivedMedia.errors.unavailable")}
 		</p>
 	</div>
 {:else if mediaState.albums.length === 0}
-	<div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-		<FolderSimpleLockIcon class="size-8 text-muted-foreground" aria-hidden="true" />
+	<div
+		class="flex flex-col items-center justify-center gap-2 py-16 text-center"
+	>
+		<FolderSimpleLockIcon
+			class="size-8 text-muted-foreground"
+			aria-hidden="true"
+		/>
 		<p class="text-sm font-medium">
 			{t("chat.receivedMedia.empty.albumsTitle")}
 		</p>
@@ -221,7 +278,8 @@
 					: null}
 			<button
 				type="button"
-				disabled={!album.albumViewable || openingAlbumId === album.albumId}
+				disabled={!album.albumViewable ||
+					openingAlbumId === album.albumId}
 				aria-pressed={mediaState.selectionMode ? selected : undefined}
 				class={[
 					"relative flex flex-col overflow-hidden rounded-xl border border-border bg-card text-start focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:opacity-60",
@@ -239,9 +297,14 @@
 						imgClass="size-full object-cover bg-muted"
 					/>
 					{#if !album.albumViewable}
-						<div class="absolute inset-0 flex items-center justify-center bg-black/55 text-white">
+						<div
+							class="absolute inset-0 flex items-center justify-center bg-black/55 text-white"
+						>
 							<Badge variant="secondary">
-								<LockSimpleIcon class="me-1 size-3.5" aria-hidden="true" />
+								<LockSimpleIcon
+									class="me-1 size-3.5"
+									aria-hidden="true"
+								/>
 								{t("chat.receivedMedia.badges.unavailable")}
 							</Badge>
 						</div>
@@ -249,10 +312,12 @@
 					{#if mediaState.selectionMode && album.albumViewable}
 						<span
 							class={[
-								"absolute top-2 end-2 inline-flex size-6 items-center justify-center rounded-full border",
+								"absolute end-2 top-2 inline-flex size-6 items-center justify-center rounded-full border",
 								{
-									"border-primary bg-primary text-primary-foreground": selected,
-									"border-white/80 bg-black/40 text-transparent": !selected,
+									"border-primary bg-primary text-primary-foreground":
+										selected,
+									"border-white/80 bg-black/40 text-transparent":
+										!selected,
 								},
 							]}
 							aria-hidden="true"
@@ -267,7 +332,9 @@
 					</p>
 					{#if itemTotal !== null}
 						<p class="text-xs text-muted-foreground">
-							{t("chat.receivedMedia.counts.items", { count: itemTotal })}
+							{t("chat.receivedMedia.counts.items", {
+								count: itemTotal,
+							})}
 						</p>
 					{/if}
 				</div>

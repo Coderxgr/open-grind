@@ -418,12 +418,21 @@ export class ReceivedMediaState {
 	}
 
 	#pruneInvalidSelections(): void {
-		const validPhotos = new SvelteSet(this.photosRaw.filter((p) => p.eligible).map((p) => p.id));
-		for (const id of [...this.selectedPhotos]) if (!validPhotos.has(id)) this.selectedPhotos.delete(id);
-		const validVideos = new SvelteSet(this.videosRaw.filter((v) => v.eligible).map((v) => v.id));
-		for (const id of [...this.selectedVideos]) if (!validVideos.has(id)) this.selectedVideos.delete(id);
-		const validAlbums = new SvelteSet(this.albumsRaw.filter((a) => a.albumViewable).map((a) => a.albumId));
-		for (const id of [...this.selectedAlbums]) if (!validAlbums.has(id)) this.selectedAlbums.delete(id);
+		const validPhotos = new SvelteSet(
+			this.photosRaw.filter((p) => p.eligible).map((p) => p.id),
+		);
+		for (const id of [...this.selectedPhotos])
+			if (!validPhotos.has(id)) this.selectedPhotos.delete(id);
+		const validVideos = new SvelteSet(
+			this.videosRaw.filter((v) => v.eligible).map((v) => v.id),
+		);
+		for (const id of [...this.selectedVideos])
+			if (!validVideos.has(id)) this.selectedVideos.delete(id);
+		const validAlbums = new SvelteSet(
+			this.albumsRaw.filter((a) => a.albumViewable).map((a) => a.albumId),
+		);
+		for (const id of [...this.selectedAlbums])
+			if (!validAlbums.has(id)) this.selectedAlbums.delete(id);
 	}
 
 	previewBatch(scope: "selected" | "all-loaded"): BatchPreviewInfo {
@@ -457,9 +466,7 @@ export class ReceivedMediaState {
 		}
 		const albums =
 			scope === "selected"
-				? this.albums.filter((a) =>
-						this.selectedAlbums.has(a.albumId),
-					)
+				? this.albums.filter((a) => this.selectedAlbums.has(a.albumId))
 				: this.albums.filter((a) => a.albumViewable);
 		return {
 			category: "albums",
