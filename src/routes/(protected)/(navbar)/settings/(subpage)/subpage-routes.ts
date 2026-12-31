@@ -122,6 +122,10 @@ export const settingsSubpages: Readonly<Record<string, SubpageRoute>> = {
 		title: "settings.app.sections.developer",
 		back: "/settings",
 	},
+	[`${base}/app/demo`]: {
+		title: "settings.app.sections.demoMode",
+		back: "/settings/app",
+	},
 	[`${base}/app/discreet-icon`]: {
 		title: "settings.app.discreetAppIcon.title",
 		back: "/settings/app",

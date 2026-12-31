@@ -1,7 +1,7 @@
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]
-pub use android::AndroidUpdater;
+pub use android::{app_info, AndroidUpdater};
 #[cfg(desktop)]
 mod desktop;
 

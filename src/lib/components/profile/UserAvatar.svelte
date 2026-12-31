@@ -5,6 +5,8 @@
 	import MatureContentCover from "#lib/components/mature-content/MatureContentCover.svelte";
 	import UserSilhouette from "#lib/components/profile/UserSilhouette.svelte";
 	import MediaImage from "#lib/components/shared/MediaImage.svelte";
+	import { demoAvatarForSeed } from "#lib/demo-mode/cartoon-avatars.ts";
+	import { demoModeStore } from "#lib/demo-mode/demo-mode.svelte.ts";
 	import { profileMediaUrl } from "#lib/util/media.ts";
 
 	let {
@@ -21,23 +23,37 @@
 		onload?: (image: HTMLImageElement) => void;
 	} = $props();
 
+	demoModeStore.load();
 	const covered = $derived(!own && matureContentCovered());
+	const demoAvatarSrc = $derived(
+		demoModeStore.active && mediaHash ? demoAvatarForSeed(mediaHash) : null,
+	);
 </script>
 
 <div class={["relative", className]}>
 	{#if mediaHash}
-		<MediaImage
-			src={profileMediaUrl({ mediaHash, size: "thumb" })}
-			class="h-full w-full"
-			imgClass={[
-				"bg-neutral-600",
-				{ "blur-2xl": PUBLIC_ENABLE_BLUR_EFFECTS },
-			]}
-			tone="photo"
-			{size}
-			loading="lazy"
-			{onload}
-		/>
+		{#if demoAvatarSrc !== null}
+			<img
+				src={demoAvatarSrc}
+				alt=""
+				data-slot="demo-cartoon-avatar"
+				draggable="false"
+				class="h-full w-full object-cover"
+			/>
+		{:else}
+			<MediaImage
+				src={profileMediaUrl({ mediaHash, size: "thumb" })}
+				class="h-full w-full"
+				imgClass={[
+					"bg-neutral-600",
+					{ "blur-2xl": PUBLIC_ENABLE_BLUR_EFFECTS },
+				]}
+				tone="photo"
+				{size}
+				loading="lazy"
+				{onload}
+			/>
+		{/if}
 		{#if covered}
 			<MatureContentCover compact />
 		{/if}

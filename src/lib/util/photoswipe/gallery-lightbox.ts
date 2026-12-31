@@ -1,6 +1,13 @@
 import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
+import { accountEpoch } from "#lib/api/account-caches.ts";
 import { enqueueUnifiedMediaDownload } from "#lib/downloads/media-download-contract.ts";
+import {
+	countRemainingViewerItems,
+	enqueueRemainingViewerItems,
+	formatBatchDownloadFeedback,
+	type ViewerBatchItem,
+} from "#lib/downloads/viewer-batch-helpers.ts";
 import { t } from "#lib/i18n/index.ts";
 import { extractSourceHttpsUrl } from "#lib/util/media.ts";
 import {
@@ -107,6 +114,37 @@ function configure({
 	}
 	applyPhotoSwipeViewportSync(lightbox);
 	applyPhotoSwipeBackGesture(lightbox);
+	const capturedEpoch = accountEpoch();
+	const collectBatchItems = (
+		pswp: NonNullable<PhotoSwipeLightbox["pswp"]>,
+	): ViewerBatchItem[] => {
+		const total = pswp.getNumItems();
+		const out: ViewerBatchItem[] = [];
+		for (let i = 0; i < total; i += 1) {
+			const data = pswp.getItemData(i);
+			const raw =
+				data?.src ?? data?.element?.getAttribute("href") ?? "";
+			const extracted = extractSourceHttpsUrl(raw);
+			out.push({
+				origin: "chat-image",
+				albumId: 0,
+				rawUrl: extracted?.url ?? "",
+				isVideoHint: extracted?.isVideo ?? false,
+				index: i,
+				eligible: extracted !== null,
+			});
+		}
+		return out;
+	};
+	const saveMore = async (pswp: NonNullable<PhotoSwipeLightbox["pswp"]>) => ({
+		message: formatBatchDownloadFeedback(
+			await enqueueRemainingViewerItems({
+				items: collectBatchItems(pswp),
+				capturedEpoch,
+			}),
+		),
+	});
+
 	applyPhotoSwipeDownload(lightbox, {
 		canDownload: (pswp) => {
 			const src =
@@ -115,6 +153,10 @@ function configure({
 				pswp.currSlide?.data.element?.getAttribute("href");
 			return extractSourceHttpsUrl(src) !== null;
 		},
+		canDownloadAll: (pswp) =>
+			countRemainingViewerItems({ items: collectBatchItems(pswp) }) > 0,
+		onDownloadAll: saveMore,
+		onSaveMore: saveMore,
 		onDownload: async (pswp) => {
 			const src =
 				pswp.currSlide?.data.src ??
@@ -125,11 +167,21 @@ function configure({
 				rawUrl: src,
 				index: pswp.currIndex,
 			});
+			const remainingCount = countRemainingViewerItems({
+				items: collectBatchItems(pswp),
+				excludeIndex: pswp.currIndex,
+			});
 			if (res.status === "queued") {
-				return { message: t("media.lightbox.downloadQueued") };
+				return {
+					message: t("media.lightbox.downloadQueued"),
+					remainingCount,
+				};
 			}
 			if (res.status === "duplicate") {
-				return { message: t("media.lightbox.downloadAlreadyQueued") };
+				return {
+					message: t("media.lightbox.downloadAlreadyQueued"),
+					remainingCount,
+				};
 			}
 			return { message: t("media.lightbox.downloadUnavailable") };
 		},

@@ -6,6 +6,8 @@ use tauri::http::{Response, StatusCode};
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::time::{timeout_at, Instant};
 
+use crate::state::AppState;
+
 use super::cache::{cache_key, CachedMedia};
 use super::failures::MediaFailure;
 use super::range::deliver_ranged;
@@ -14,7 +16,7 @@ use super::stream::serve_streamed_until;
 use super::target::host_of;
 use super::upstream::{deliver_upstream, fetch, refusal, FetchError};
 use super::{
-	MediaProxy, ANDROID_ANSWER_DEADLINE, MAX_MEDIA_BYTES,
+	MediaProxy, OperationToken, ANDROID_ANSWER_DEADLINE, MAX_MEDIA_BYTES,
 	MAX_SHOWN_IMAGE_BYTES, STREAMING_PLATFORM,
 };
 
@@ -39,37 +41,55 @@ async fn serve_buffered_within<R: Runtime>(
 ) -> Response<Vec<u8>> {
 	let until = deadline.map(|deadline| Instant::now() + deadline);
 	let freshness = Freshness::of(url);
-	let key = cache_key(url).to_owned();
 	let proxy = app.state::<MediaProxy>();
-	let epoch = proxy.epoch();
+	let active = app.state::<AppState>().active_profile_id();
+	let token = proxy.capture_token(active);
+	let key = cache_key(token.profile_id.as_deref(), url);
 
-	if let Some(hit) = proxy.cached(&key).await {
+	if let Some(hit) = proxy.cached_for_token(&token, &key).await {
 		return deliver_ranged(&hit, range, is_head, freshness);
 	}
 
 	let Some(flight) = within(until, proxy.flights.acquire(&key)).await else {
-		return late(&proxy, &key, url).await;
+		return late(&proxy, &key, url, &token).await;
 	};
-	if let Some(hit) = proxy.cached(&key).await {
+	let current_after_flight = app.state::<AppState>().active_profile_id();
+	if !proxy.is_token_valid(&token, current_after_flight.as_deref()) {
+		return refused(StatusCode::SERVICE_UNAVAILABLE);
+	}
+	if let Some(hit) = proxy.cached_for_token(&token, &key).await {
 		return deliver_ranged(&hit, range, is_head, freshness);
 	}
 
 	let fetching = fetch(app, url, fetcher, MAX_SHOWN_IMAGE_BYTES);
 	let fetched = match within(until, fetching).await {
-		None => return late(&proxy, &key, url).await,
+		None => return late(&proxy, &key, url, &token).await,
 		Some(Ok(fetched)) => fetched,
 		Some(Err(FetchError::Oversized)) if STREAMING_PLATFORM && !is_head => {
 			drop(flight);
-			return streamed_instead(app, url, fetcher, range, until).await;
+			return streamed_instead(app, url, fetcher, range, until, &token)
+				.await;
 		}
 		Some(Err(error)) => {
+			if !proxy.is_token_valid(
+				&token,
+				app.state::<AppState>().active_profile_id().as_deref(),
+			) {
+				return refused(StatusCode::SERVICE_UNAVAILABLE);
+			}
 			let failure = MediaFailure::of_error(&error, url);
 			proxy.failures.lock().await.record(&key, failure);
 			return refusal(error, url);
 		}
 	};
 
-	settle(&proxy, &key, url, fetched, range, is_head, epoch).await
+	if !proxy.is_token_valid(
+		&token,
+		app.state::<AppState>().active_profile_id().as_deref(),
+	) {
+		return refused(StatusCode::SERVICE_UNAVAILABLE);
+	}
+	settle(&proxy, &key, url, fetched, range, is_head, &token).await
 }
 
 async fn within<F: Future>(
@@ -88,35 +108,55 @@ async fn streamed_instead<R: Runtime>(
 	fetcher: MediaFetcher,
 	range: Option<&str>,
 	until: Option<Instant>,
+	token: &OperationToken,
 ) -> Response<Vec<u8>> {
+	if !app.state::<MediaProxy>().is_token_valid(
+		token,
+		app.state::<AppState>().active_profile_id().as_deref(),
+	) {
+		return refused(StatusCode::SERVICE_UNAVAILABLE);
+	}
 	let served = serve_streamed_until(app, url, fetcher, range, until).await;
 	if let Some(failure) = served.failure {
 		let proxy = app.state::<MediaProxy>();
-		proxy.failures.lock().await.record(cache_key(url), failure);
+		if proxy.is_token_valid(
+			token,
+			app.state::<AppState>().active_profile_id().as_deref(),
+		) {
+			let key = cache_key(token.profile_id.as_deref(), url);
+			proxy.failures.lock().await.record(&key, failure);
+		}
 	}
 	served.response
 }
 
-async fn late(proxy: &MediaProxy, key: &str, url: &str) -> Response<Vec<u8>> {
+async fn late(
+	proxy: &MediaProxy,
+	key: &str,
+	url: &str,
+	token: &OperationToken,
+) -> Response<Vec<u8>> {
 	tracing::warn!("[media] {} did not answer in time", host_of(url));
-	proxy
-		.failures
-		.lock()
-		.await
-		.record(key, MediaFailure::late(url));
+	if proxy.is_generation_current(token) {
+		proxy
+			.failures
+			.lock()
+			.await
+			.record(key, MediaFailure::late(url));
+	}
 	refused(StatusCode::GATEWAY_TIMEOUT)
 }
 
-pub async fn settle(
+pub(crate) async fn settle(
 	proxy: &MediaProxy,
 	key: &str,
 	url: &str,
 	fetched: MediaResponse,
 	range: Option<&str>,
 	is_head: bool,
-	epoch: u64,
+	token: &OperationToken,
 ) -> Response<Vec<u8>> {
-	match remember(proxy, key, url, fetched, epoch).await {
+	match remember(proxy, key, url, fetched, token).await {
 		Ok(media) => deliver_ranged(&media, range, is_head, Freshness::of(url)),
 		Err(fetched) => deliver_upstream(fetched, is_head),
 	}
@@ -127,18 +167,20 @@ async fn remember(
 	key: &str,
 	url: &str,
 	fetched: MediaResponse,
-	epoch: u64,
+	token: &OperationToken,
 ) -> Result<CachedMedia, MediaResponse> {
 	if deliverable_status(fetched.status) != Some(StatusCode::OK) {
-		let failure = MediaFailure::of_status(fetched.status, url);
-		proxy.failures.lock().await.record(key, failure);
+		if proxy.is_generation_current(token) {
+			let failure = MediaFailure::of_status(fetched.status, url);
+			proxy.failures.lock().await.record(key, failure);
+		}
 		return Err(fetched);
 	}
 	let media = CachedMedia {
 		content_type: fetched.content_type,
 		body: fetched.body,
 	};
-	if proxy.epoch() != epoch {
+	if !proxy.is_generation_current(token) || !key.starts_with(&token.scope) {
 		return Ok(media);
 	}
 	proxy.cache.lock().await.put(key, media.clone());
@@ -165,25 +207,44 @@ pub async fn read_media<R: Runtime>(
 		return Err(MediaFailure::refused(url));
 	}
 	let proxy = app.state::<MediaProxy>();
-	let epoch = proxy.epoch();
-	let key = cache_key(url);
-	if let Some(hit) = proxy.cached(key).await {
+	let token =
+		proxy.capture_token(app.state::<AppState>().active_profile_id());
+	let key = cache_key(token.profile_id.as_deref(), url);
+	if let Some(hit) = proxy.cached_for_token(&token, &key).await {
 		return Ok(hit.body);
 	}
-	let _flight = proxy.flights.acquire(key).await;
-	if let Some(hit) = proxy.cached(key).await {
+	let _flight = proxy.flights.acquire(&key).await;
+	if !proxy.is_token_valid(
+		&token,
+		app.state::<AppState>().active_profile_id().as_deref(),
+	) {
+		return Err(MediaFailure::of_error(&FetchError::Busy, url));
+	}
+	if let Some(hit) = proxy.cached_for_token(&token, &key).await {
 		return Ok(hit.body);
 	}
 	let fetched = match fetch(app, url, fetcher, max_bytes).await {
 		Ok(fetched) => fetched,
 		Err(error) => {
-			let failure = MediaFailure::of_error(&error, url);
-			proxy.failures.lock().await.record(key, failure.clone());
-			return Err(failure);
+			if proxy.is_token_valid(
+				&token,
+				app.state::<AppState>().active_profile_id().as_deref(),
+			) {
+				let failure = MediaFailure::of_error(&error, url);
+				proxy.failures.lock().await.record(&key, failure.clone());
+				return Err(failure);
+			}
+			return Err(MediaFailure::of_error(&FetchError::Busy, url));
 		}
 	};
+	if !proxy.is_token_valid(
+		&token,
+		app.state::<AppState>().active_profile_id().as_deref(),
+	) {
+		return Err(MediaFailure::of_error(&FetchError::Busy, url));
+	}
 	let status = fetched.status;
-	remember(&proxy, key, url, fetched, epoch)
+	remember(&proxy, &key, url, fetched, &token)
 		.await
 		.map(|media| media.body)
 		.map_err(|_| MediaFailure::of_status(status, url))
@@ -235,7 +296,7 @@ mod tests {
 		let proxy = app.state::<MediaProxy>();
 		let failures = proxy.failures.lock().await;
 		failures
-			.get(cache_key(PHOTO))
+			.get(&cache_key(None, PHOTO))
 			.map(|failure| (failure.kind, failure.phase))
 	}
 
@@ -253,8 +314,16 @@ mod tests {
 		app: &AppHandle<MockRuntime>,
 		until: Option<Instant>,
 	) -> Response<Vec<u8>> {
-		streamed_instead(app, PHOTO, MediaFetcher::ImageLoader, None, until)
-			.await
+		let token = app.state::<MediaProxy>().capture_token(None);
+		streamed_instead(
+			app,
+			PHOTO,
+			MediaFetcher::ImageLoader,
+			None,
+			until,
+			&token,
+		)
+		.await
 	}
 
 	#[tokio::test(start_paused = true)]
@@ -296,11 +365,8 @@ mod tests {
 	#[tokio::test(start_paused = true)]
 	async fn a_photo_queued_behind_the_same_fetch_times_out_at_the_deadline() {
 		let app = app_without_a_client();
-		let _other = app
-			.state::<MediaProxy>()
-			.flights
-			.acquire(cache_key(PHOTO))
-			.await;
+		let key = cache_key(None, PHOTO);
+		let _other = app.state::<MediaProxy>().flights.acquire(&key).await;
 
 		assert_answered_as_a_timeout(app.handle()).await;
 	}
@@ -320,11 +386,8 @@ mod tests {
 	#[tokio::test(start_paused = true)]
 	async fn without_a_deadline_a_queued_photo_waits_its_turn() {
 		let app = app_without_a_client();
-		let other = app
-			.state::<MediaProxy>()
-			.flights
-			.acquire(cache_key(PHOTO))
-			.await;
+		let key = cache_key(None, PHOTO);
+		let other = app.state::<MediaProxy>().flights.acquire(&key).await;
 		let handle = app.handle().clone();
 		let waiting =
 			tokio::spawn(async move { serve(&handle, None).await.status() });
@@ -397,7 +460,8 @@ mod tests {
 		assert_eq!(failure.kind, FailureKind::NotReady);
 		assert_eq!(failure.host, "cdns.grindr.com");
 		let proxy = app.state::<MediaProxy>();
-		let remembered = proxy.failures.lock().await.get(cache_key(VOICE));
+		let remembered =
+			proxy.failures.lock().await.get(&cache_key(None, VOICE));
 		assert_eq!(remembered, Some(failure));
 	}
 
@@ -421,12 +485,13 @@ mod tests {
 	async fn media_fetched_across_a_sign_out_is_not_cached_again() {
 		let app = app_without_a_client();
 		let proxy = app.state::<MediaProxy>();
-		let epoch = proxy.epoch();
+		let token = proxy.capture_token(None);
+		let key = cache_key(None, PHOTO);
 
 		proxy.forget_everything().await;
 		let response = settle(
 			&proxy,
-			cache_key(PHOTO),
+			&key,
 			PHOTO,
 			grindr::MediaResponse {
 				status: 200,
@@ -437,11 +502,39 @@ mod tests {
 			},
 			None,
 			false,
-			epoch,
+			&token,
 		)
 		.await;
 
 		assert_eq!(response.status(), StatusCode::OK);
-		assert!(proxy.cached(cache_key(PHOTO)).await.is_none());
+		assert!(proxy.cached(&key).await.is_none());
+	}
+
+	#[tokio::test]
+	async fn late_fetch_for_invalidated_account_cannot_repopulate_cache() {
+		let app = app_without_a_client();
+		let proxy = app.state::<MediaProxy>();
+		let token_a = proxy.capture_token(Some("101".to_owned()));
+		let key_a = cache_key(Some("101"), PHOTO);
+
+		proxy.forget_account("101").await;
+		let _ = settle(
+			&proxy,
+			&key_a,
+			PHOTO,
+			grindr::MediaResponse {
+				status: 200,
+				content_type: Some("image/jpeg".to_owned()),
+				content_range: None,
+				accept_ranges: None,
+				body: grindr::Bytes::from_static(b"stale-a"),
+			},
+			None,
+			false,
+			&token_a,
+		)
+		.await;
+
+		assert!(proxy.cached(&key_a).await.is_none());
 	}
 }

@@ -275,7 +275,11 @@
 			"actions": {
 				"send": "Send",
 				"share": "Share",
+				"shareAlbum": "Share Album",
+				"shareAlbumsCount_one": "Share {{count}} Album",
+				"shareAlbumsCount_other": "Share {{count}} Albums",
 				"unshare": "Unshare",
+				"stopSharing": "Stop sharing",
 				"sendLocation": "Send location"
 			},
 			"media": {
@@ -292,6 +296,20 @@
 				"empty": {
 					"title": "No Albums Yet",
 					"description": "Albums you create appear here, ready to share."
+				},
+				"processing": "Processing",
+				"shareFailed": "Couldn’t share album",
+				"unshareFailed": "Couldn’t unshare album",
+				"expiry": {
+					"title": "Share album for…",
+					"oneDay": "For 24 hours",
+					"oneHour": "For 1 hour",
+					"tenMinutes": "For 10 minutes",
+					"once": "View once",
+					"indefinite": "Indefinitely"
+				},
+				"a11y": {
+					"expiryTrigger": "Share duration: {{duration}}"
 				}
 			},
 			"location": {
@@ -406,6 +424,8 @@
 		}
 	},
 	"inboxViews": {
+		"messages": "Messages",
+		"albums": "Albums",
 		"inbox": "Inbox",
 		"archived": "Archived",
 		"locked": "Locked",
@@ -551,6 +571,80 @@
 			"reset": "Reset saved phrases",
 			"resetTitle": "Reset all saved phrases?",
 			"resetDescription": "This permanently removes all saved phrases for the current account."
+		}
+	},
+	"receivedMedia": {
+		"title": "Received Media",
+		"open": "Received media",
+		"close": "Close",
+		"refresh": "Refresh",
+		"select": "Select",
+		"done": "Done",
+		"selectAllEligible": "Select all eligible",
+		"clearSelection": "Clear",
+		"downloadSelected": "Download selected",
+		"downloadAll": "Download all",
+		"loadMore": "Load more messages",
+		"loading": "Loading media…",
+		"refreshing": "Refreshing…",
+		"tabs": {
+			"photos": "Photos",
+			"videos": "Videos",
+			"albums": "Albums"
+		},
+		"sort": {
+			"newest": "Newest first",
+			"oldest": "Oldest first"
+		},
+		"counts": {
+			"selected_one": "{{count}} selected",
+			"selected_other": "{{count}} selected",
+			"loaded_one": "{{count}} loaded",
+			"loaded_other": "{{count}} loaded",
+			"loadedPartial_one": "{{count}}+ loaded",
+			"loadedPartial_other": "{{count}}+ loaded",
+			"items_one": "{{count}} item",
+			"items_other": "{{count}} items"
+		},
+		"badges": {
+			"fallback": "From loaded messages",
+			"unavailable": "Unavailable",
+			"video": "Video",
+			"looping": "Looping",
+			"sizeUnknown": "Size unknown"
+		},
+		"empty": {
+			"photosTitle": "No received photos",
+			"photosDescription": "Ordinary eligible photos from this conversation will appear here.",
+			"videosTitle": "No received videos",
+			"videosDescription": "Non-expiring videos from this conversation will appear here.",
+			"albumsTitle": "No shared albums",
+			"albumsDescription": "Albums currently shared by this profile will appear here."
+		},
+		"errors": {
+			"loadFailed": "Couldn’t load media. Please try again.",
+			"authFailed": "Access to this conversation’s media is no longer authorized.",
+			"unavailable": "This conversation is no longer available.",
+			"retry": "Retry"
+		},
+		"confirm": {
+			"title": "Confirm batch download",
+			"description": "Review the eligible items before adding them to Download Manager.",
+			"category": "Category",
+			"eligible": "Eligible items",
+			"duplicates": "Skipped duplicates",
+			"unknownSizes": "Items with unknown size",
+			"destination": "Saves to your configured Open Grind download folder.",
+			"partialWarning": "Only currently loaded items are included. Load more messages first to include older history.",
+			"albumWarning": "Each shared album is re-verified before its eligible items are queued.",
+			"confirm": "Queue downloads",
+			"cancel": "Cancel"
+		},
+		"results": {
+			"queued_one": "{{count}} item queued in Download Manager",
+			"queued_other": "{{count}} items queued in Download Manager",
+			"summary": "{{queued}} queued · {{skipped}} skipped · {{restricted}} unavailable · {{failed}} failed",
+			"noneQueued": "No new eligible items were queued"
 		}
 	}
 }

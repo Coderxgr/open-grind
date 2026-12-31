@@ -5,7 +5,7 @@ mod component;
 mod dev;
 mod download;
 mod error;
-mod install;
+pub(crate) mod install;
 #[cfg(test)]
 mod live;
 mod release;

@@ -12,8 +12,11 @@
 	import { openExternalLink } from "#lib/platform/link-opener.ts";
 	import {
 		type CachedUpdateInfo,
-		compareVersions,
 		deriveReleaseChannel,
+		type DeveloperAppInfo,
+		extractCleanVersion,
+		extractInstalledGrindrVersion,
+		formatDisplayVersion,
 		loadCachedUpdateCheck,
 		loadLocalChangelog,
 		type OfficialReleaseSummary,
@@ -31,6 +34,14 @@
 		updatesAvailableHere,
 	} from "#lib/updates/index.ts";
 	import { buildReleaseMarkdownFromEntry } from "#lib/updates/release-markdown.ts";
+	import {
+		buildCachedFromReleases,
+		channelLabelText,
+		formatCheckedTimestamp,
+		formatInstalledApkSize,
+		RELEASES_PAGE,
+		resolveBuildTypeLabel,
+	} from "./developer-helpers.ts";
 	import UpdateReleaseSections from "./UpdateReleaseSections.svelte";
 
 	type UpdateStatus =
@@ -43,21 +54,9 @@
 		| "offline"
 		| "failed";
 
-	const RELEASES_PAGE =
-		"https://git.opengrind.org/open-grind/open-grind/releases";
-
 	const localHistory = loadLocalChangelog();
-	const currentRelease = localHistory.find(
-		(entry) => entry.versionName === version,
-	);
-	const releaseChannel = deriveReleaseChannel(version);
-	const buildNumber =
-		currentRelease?.versionCode !== undefined &&
-		currentRelease?.versionCode !== null
-			? String(currentRelease.versionCode)
-			: null;
-	const isDebugBuild = releaseChannel === "dev";
 
+	let appInfo = $state<DeveloperAppInfo | null>(null);
 	let status = $state<UpdateStatus>("idle");
 	let nativeSupported = $state(false);
 	let cached = $state<CachedUpdateInfo | null>(null);
@@ -65,43 +64,64 @@
 	let progressReceived = $state(0);
 	let progressTotal = $state(0);
 	let latestVersion = $state<string | null>(null);
+	let latestGrindrVersion = $state<string | null>(null);
 	let latestDate = $state<string | null>(null);
 	let latestSize = $state<number | null>(null);
+	let latestApkIsArm64 = $state(false);
+	let latestSource = $state<"upstream" | "custom-fork">("custom-fork");
 	let latestUrl = $state<string>(RELEASES_PAGE);
 	let latestNotes = $state<string | null>(null);
 	let lastCheckedAt = $state<number | null>(null);
+	let lastAttemptFailed = $state(false);
+	let grindrCache = $state<Record<string, string>>({});
 	let remoteHistory = $state<ReleaseEntry[]>([]);
 	let unlisten: (() => void) | undefined;
 
-	function toReleaseEntry(rel: OfficialReleaseSummary): ReleaseEntry {
-		return {
-			versionName: rel.tagName,
-			versionCode: null,
-			releaseDate: rel.publishedAt
-				? rel.publishedAt.slice(0, 10)
-				: null,
-			channel: rel.prerelease
-				? deriveReleaseChannel(rel.tagName) === "dev"
-					? "dev"
-					: "prerelease"
-				: "stable",
-			whatsNew: [],
-			bugFixes: [],
-			improvements: [],
-			securityUpdates: [],
-			knownIssues: [],
-			rawBody: rel.body || null,
-		};
-	}
+	const cleanInstalledVersion = $derived(
+		extractCleanVersion(appInfo?.versionName ?? version),
+	);
+	const displayInstalledVersion = $derived(
+		formatDisplayVersion(appInfo?.versionName ?? version),
+	);
+	const installedGrindrVersion = $derived(
+		appInfo?.grindrVersion?.trim() || extractInstalledGrindrVersion(version),
+	);
+	const releaseChannel = $derived(deriveReleaseChannel(cleanInstalledVersion));
+	const currentRelease = $derived(
+		localHistory.find(
+			(entry) =>
+				extractCleanVersion(entry.versionName) === cleanInstalledVersion,
+		),
+	);
+	const buildNumber = $derived(
+		appInfo?.versionCode !== undefined && appInfo?.versionCode !== null
+			? String(appInfo.versionCode)
+			: null,
+	);
+	const installedApkSizeText = $derived(formatInstalledApkSize(appInfo));
+	const buildTypeLabel = $derived(
+		resolveBuildTypeLabel(appInfo, releaseChannel),
+	);
+	const showDevSigningNotice = $derived(
+		!nativeSupported || appInfo?.signerKind === "dev-signed",
+	);
 
 	function applyCached(info: CachedUpdateInfo): void {
 		cached = info;
-		lastCheckedAt = info.checkedAt;
+		lastCheckedAt = info.checkedAt > 0 ? info.checkedAt : null;
+		lastAttemptFailed = Boolean(info.lastAttemptFailed);
 		latestVersion = info.releaseVersion;
 		latestDate = info.releaseDate;
-		latestSize = info.downloadSizeBytes;
+		latestSize = info.apkIsArm64 === false ? null : info.downloadSizeBytes;
+		latestApkIsArm64 = Boolean(info.apkIsArm64 && info.downloadSizeBytes);
+		latestSource = info.releaseSource ?? "custom-fork";
 		latestUrl = info.releaseUrl ?? RELEASES_PAGE;
 		latestNotes = info.notes;
+		const map = info.grindrVersionByTag ?? {};
+		grindrCache = { ...map };
+		latestGrindrVersion =
+			info.grindrVersion ??
+			(info.releaseVersion ? (map[info.releaseVersion] ?? null) : null);
 		if (info.releases && info.releases.length > 0) {
 			remoteHistory = info.releases;
 		}
@@ -110,6 +130,11 @@
 	onMount(async () => {
 		const stored = loadCachedUpdateCheck();
 		if (stored) applyCached(stored);
+
+		const nativeInfo = await invoke<DeveloperAppInfo>(
+			"developer_get_app_info",
+		).catch(() => null);
+		if (nativeInfo) appInfo = nativeInfo;
 
 		if (updatesAvailableHere()) {
 			const cap = await getUpdateCapability().catch(() => null);
@@ -147,14 +172,27 @@
 		unlisten?.();
 	});
 
-	async function runCheck(): Promise<void> {
-		if (status === "checking" || status === "downloading") {
-			return;
+	function persistFailedAttempt(): void {
+		const now = Date.now();
+		lastAttemptFailed = true;
+		if (cached) {
+			const updated: CachedUpdateInfo = {
+				...cached,
+				lastAttemptAt: now,
+				lastAttemptFailed: true,
+			};
+			cached = updated;
+			saveCachedUpdateCheck(updated);
 		}
+	}
+
+	async function runCheck(): Promise<void> {
+		if (status === "checking" || status === "downloading") return;
 		if (
 			typeof globalThis.navigator !== "undefined" &&
 			globalThis.navigator.onLine === false
 		) {
+			persistFailedAttempt();
 			status = "offline";
 			return;
 		}
@@ -163,49 +201,21 @@
 			const releases = await invoke<OfficialReleaseSummary[]>(
 				"developer_fetch_official_releases",
 			);
-			const now = Date.now();
-			const newest = releases[0];
-			const entries = releases.map(toReleaseEntry);
-			if (!newest) {
-				const info: CachedUpdateInfo = {
-					checkedAt: now,
-					currentVersion: version,
-					available: false,
-					releaseVersion: version,
-					releaseDate: null,
-					downloadSizeBytes: null,
-					releaseUrl: RELEASES_PAGE,
-					notes: null,
-					channel: releaseChannel,
-					releases: entries,
-				};
-				saveCachedUpdateCheck(info);
-				applyCached(info);
-				isLive = true;
-				status = "up-to-date";
-				return;
-			}
-			const isNewer = compareVersions(newest.tagName, version) > 0;
-			const info: CachedUpdateInfo = {
-				checkedAt: now,
-				currentVersion: version,
-				available: isNewer,
-				releaseVersion: newest.tagName,
-				releaseDate: newest.publishedAt
-					? newest.publishedAt.slice(0, 10)
-					: null,
-				downloadSizeBytes: newest.apkSizeBytes,
-				releaseUrl: newest.htmlUrl,
-				notes: newest.body,
-				channel: deriveReleaseChannel(newest.tagName),
-				releases: entries,
-			};
+			const { info, isNewer } = buildCachedFromReleases({
+				releases,
+				now: Date.now(),
+				cleanInstalledVersion,
+				displayInstalledVersion,
+				releaseChannel,
+				grindrCache,
+			});
 			saveCachedUpdateCheck(info);
 			applyCached(info);
 			isLive = true;
 			status = isNewer ? "available" : "up-to-date";
 		} catch {
 			isLive = false;
+			persistFailedAttempt();
 			status =
 				typeof globalThis.navigator !== "undefined" &&
 				globalThis.navigator.onLine === false
@@ -255,7 +265,6 @@
 					})
 				: null,
 	);
-
 	const combinedHistory = $derived.by(() => {
 		const seen = new SvelteSet<string>();
 		const out: ReleaseEntry[] = [];
@@ -267,23 +276,11 @@
 		}
 		return out;
 	});
-
 	const progressPct = $derived(
 		progressTotal > 0
 			? Math.min(100, Math.round((progressReceived / progressTotal) * 100))
 			: 0,
 	);
-
-	function channelText(): string {
-		switch (releaseChannel) {
-			case "stable":
-				return t("settings.developer.channelStable");
-			case "prerelease":
-				return t("settings.developer.channelPrerelease");
-			default:
-				return t("settings.developer.channelDev");
-		}
-	}
 </script>
 
 <div class="flex flex-col gap-5 pb-24">
@@ -292,41 +289,37 @@
 			{t("settings.developer.appInfo")}
 		</h2>
 		<div class="flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-			<div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.appName")}
-				</span>
-				<span class="font-medium">Open Grind</span>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.appName")}</span>
+				<span class="text-right font-medium">Open Grind</span>
+			</div>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.installedVersion")}</span>
+				<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{displayInstalledVersion}</span>
+			</div>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.buildNumber")}</span>
+				<span translate="no" class="text-right font-mono font-medium">{buildNumber ?? t("settings.developer.unavailable")}</span>
 			</div>
 			<div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.installedVersion")}
-				</span>
-				<span translate="no" class="font-mono font-medium">{version}</span>
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.buildType")}</span>
+				<Badge variant="secondary" class="max-w-52 whitespace-normal text-right">{buildTypeLabel}</Badge>
 			</div>
-			<div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.buildNumber")}
-				</span>
-				<span class="font-mono font-medium">
-					{buildNumber ?? t("settings.developer.unavailable")}
-				</span>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.releaseChannel")}</span>
+				<span class="text-right font-medium">{channelLabelText(releaseChannel)}</span>
 			</div>
-			<div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.buildType")}
-				</span>
-				<Badge variant="secondary">
-					{isDebugBuild
-						? t("settings.developer.buildTypeDebug")
-						: t("settings.developer.buildTypeRelease")}
-				</Badge>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.grindrVersion")}</span>
+				<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{installedGrindrVersion ?? t("settings.developer.unavailable")}</span>
 			</div>
-			<div class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.releaseChannel")}
-				</span>
-				<span class="font-medium">{channelText()}</span>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.apkSize")}</span>
+				<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{installedApkSizeText ?? t("settings.developer.unavailable")}</span>
+			</div>
+			<div class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.lastChecked")}</span>
+				<span class="text-right text-xs text-muted-foreground wrap-anywhere">{formatCheckedTimestamp(lastCheckedAt, lastAttemptFailed)}</span>
 			</div>
 		</div>
 	</section>
@@ -336,63 +329,39 @@
 			{t("settings.developer.softwareUpdate")}
 		</h2>
 		<div class="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
-			<div class="flex items-center justify-between gap-2 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.currentVersion")}
-				</span>
-				<span translate="no" class="font-mono font-medium">{version}</span>
+			<div class="flex items-start justify-between gap-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.latestVersion")}</span>
+				<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{latestVersion ?? t("settings.developer.unavailable")}</span>
 			</div>
-			<div class="flex items-center justify-between gap-2 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.latestVersion")}
-				</span>
-				<span translate="no" class="font-mono font-medium">
-					{latestVersion ?? t("settings.developer.unavailable")}
-				</span>
+			<div class="flex items-start justify-between gap-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.grindrVersionUsed")}</span>
+				<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{latestGrindrVersion ?? t("settings.developer.notProvided")}</span>
 			</div>
-			<div class="flex items-center justify-between gap-2 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.sourceLabel")}
-				</span>
-				<span translate="no" class="max-w-44 truncate font-mono text-xs text-muted-foreground">
-					{t("settings.developer.sourceValue")}
+			<div class="flex items-start justify-between gap-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.sourceLabel")}</span>
+				<span translate="no" class="text-right font-mono text-xs text-muted-foreground wrap-anywhere">
+					{latestSource === "custom-fork"
+						? t("settings.developer.sourceCustomFork")
+						: t("settings.developer.sourceValue")}
 				</span>
 			</div>
-			<div class="flex items-center justify-between gap-2 text-sm">
-				<span class="text-muted-foreground">
-					{t("settings.developer.lastChecked")}
-				</span>
-				<span class="text-xs text-muted-foreground">
-					{lastCheckedAt
-						? new Date(lastCheckedAt).toLocaleString()
-						: t("settings.developer.neverChecked")}
+			<div class="flex items-start justify-between gap-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.releaseDate")}</span>
+				<span class="text-right text-xs">{latestDate ?? t("settings.developer.unavailable")}</span>
+			</div>
+			<div class="flex items-start justify-between gap-3 text-sm">
+				<span class="shrink-0 text-muted-foreground">{t("settings.developer.downloadSize")}</span>
+				<span translate="no" class="text-right font-mono text-xs">
+					{latestSize && latestApkIsArm64
+						? `${formatBytesCompact(latestSize)} (${t("settings.developer.arm64Suffix")})`
+						: t("settings.developer.unavailable")}
 				</span>
 			</div>
 
-			{#if latestDate}
-				<div class="flex items-center justify-between gap-2 text-sm">
-					<span class="text-muted-foreground">
-						{t("settings.developer.releaseDate")}
-					</span>
-					<span class="text-xs">{latestDate}</span>
-				</div>
+			{#if showDevSigningNotice}
+				<p class="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{t("settings.developer.signingNotice")}</p>
 			{/if}
-			{#if latestSize}
-				<div class="flex items-center justify-between gap-2 text-sm">
-					<span class="text-muted-foreground">
-						{t("settings.developer.downloadSize")}
-					</span>
-					<span class="font-mono text-xs">
-						{formatBytesCompact(latestSize)}
-					</span>
-				</div>
-			{/if}
-
-			{#if !nativeSupported}
-				<p class="rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-					{t("settings.developer.signingNotice")}
-				</p>
-			{/if}
+			<p class="rounded-xl bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{t("settings.developer.forkNotice")}</p>
 
 			<div class="border-t border-border pt-3">
 				{#if status === "checking"}
@@ -401,21 +370,11 @@
 						<span>{t("settings.developer.checking")}</span>
 					</div>
 				{:else if status === "up-to-date"}
-					<p class="text-sm font-medium text-foreground">
-						{t("settings.developer.upToDate")}
-					</p>
+					<p class="text-sm font-medium text-foreground">{t("settings.developer.upToDate")}</p>
 				{:else if status === "available"}
-					<p class="mb-2 text-sm font-semibold text-primary">
-						{t("settings.developer.updateAvailable")}
-					</p>
-					<Button
-						type="button"
-						class="w-full"
-						onclick={() => void downloadUpdate()}
-					>
-						{nativeSupported
-							? t("settings.developer.downloadUpdate")
-							: t("settings.developer.openOfficialRelease")}
+					<p class="mb-2 text-sm font-semibold text-primary">{t("settings.developer.updateAvailable")}</p>
+					<Button type="button" class="w-full" onclick={() => void downloadUpdate()}>
+						{nativeSupported ? t("settings.developer.downloadUpdate") : t("settings.developer.openOfficialRelease")}
 					</Button>
 				{:else if status === "downloading"}
 					<div class="flex flex-col gap-2">
@@ -424,59 +383,27 @@
 							<span>{progressPct}%</span>
 						</div>
 						<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-							<div
-								class="h-full bg-primary transition-all"
-								style:width="{progressPct}%"
-							></div>
+							<div class="h-full bg-primary transition-all" style:width="{progressPct}%"></div>
 						</div>
 						<div class="flex items-center justify-between text-xs text-muted-foreground">
-							<span>
-								{formatBytesCompact(progressReceived)}
-								{#if progressTotal > 0}
-									/ {formatBytesCompact(progressTotal)}
-								{/if}
-							</span>
-							<Button
-								type="button"
-								size="sm"
-								variant="ghost"
-								onclick={() => void cancelDownload()}
-							>
+							<span>{formatBytesCompact(progressReceived)}{#if progressTotal > 0} / {formatBytesCompact(progressTotal)}{/if}</span>
+							<Button type="button" size="sm" variant="ghost" onclick={() => void cancelDownload()}>
 								{t("settings.developer.cancelDownload")}
 							</Button>
 						</div>
 					</div>
 				{:else if status === "ready"}
-					<p class="mb-2 text-sm font-medium">
-						{t("settings.developer.updateReady")}
-					</p>
-					<Button
-						type="button"
-						class="w-full"
-						onclick={() => void performInstall()}
-					>
-						{t("settings.developer.installUpdate")}
-					</Button>
+					<p class="mb-2 text-sm font-medium">{t("settings.developer.updateReady")}</p>
+					<Button type="button" class="w-full" onclick={() => void performInstall()}>{t("settings.developer.installUpdate")}</Button>
 				{:else if status === "offline"}
-					<p class="mb-2 text-sm text-destructive">
-						{t("settings.developer.offline")}
-					</p>
+					<p class="mb-2 text-sm text-destructive">{t("settings.developer.offline")}</p>
 				{:else if status === "failed"}
-					<p class="mb-2 text-sm text-destructive">
-						{t("settings.developer.checkFailed")}
-					</p>
+					<p class="mb-2 text-sm text-destructive">{t("settings.developer.checkFailed")}</p>
 				{/if}
 
 				{#if status !== "checking" && status !== "downloading" && status !== "ready"}
-					<Button
-						type="button"
-						variant={status === "available" ? "outline" : "default"}
-						class="mt-2 w-full"
-						onclick={() => void runCheck()}
-					>
-						{status === "failed" || status === "offline"
-							? t("settings.developer.retry")
-							: t("settings.developer.checkForUpdates")}
+					<Button type="button" variant={status === "available" ? "outline" : "default"} class="mt-2 w-full" onclick={() => void runCheck()}>
+						{status === "failed" || status === "offline" ? t("settings.developer.retry") : t("settings.developer.checkForUpdates")}
 					</Button>
 				{/if}
 			</div>
@@ -484,7 +411,7 @@
 	</section>
 
 	<UpdateReleaseSections
-		installedVersion={version}
+		installedVersion={displayInstalledVersion}
 		{whatsNewMarkdown}
 		history={combinedHistory}
 		latestTag={latestVersion}

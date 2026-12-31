@@ -11,11 +11,15 @@
 		hasMore,
 		listEmpty,
 		filtered,
+		refreshing = false,
+		suppressAutoSkeleton = false,
 	}: {
 		paging: SentinelPaging;
 		hasMore: boolean;
 		listEmpty: boolean;
 		filtered: boolean;
+		refreshing?: boolean;
+		suppressAutoSkeleton?: boolean;
 	} = $props();
 </script>
 
@@ -38,7 +42,7 @@
 				class="m-auto"
 			/>
 		</div>
-	{:else if paging.running || listEmpty}
+	{:else if listEmpty || (paging.running && !refreshing && !suppressAutoSkeleton)}
 		{#each Array(listEmpty ? 8 : 6)}
 			<Skeleton class="h-24.5 w-full shrink-0" />
 		{/each}

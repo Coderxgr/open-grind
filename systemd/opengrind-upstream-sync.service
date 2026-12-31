@@ -1,0 +1,18 @@
+[Unit]
+Description=Open Grind Upstream Sync Check (Read-Only Monitoring)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=OPENGRIND_SYNC_HOME=%h/opengrind-sync
+Environment=TZ=Asia/Kolkata
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/usr/bin/bash %h/opengrind-sync/scripts/check-upstream.sh
+TimeoutStartSec=300
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

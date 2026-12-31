@@ -7,6 +7,11 @@ import {
 	showAccountStatus,
 	showAccountStatusForError,
 } from "#lib/api/account-status-state.svelte.ts";
+import {
+	claimAuthTransactionCompletion,
+	finishAuthTransaction,
+	isAuthTransactionCancelled,
+} from "#lib/api/auth-transaction.ts";
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import {
 	asAccountStatusError,
@@ -73,16 +78,35 @@ const signInPageUnavailable = "sign-in-page-unavailable";
 
 export async function finishSignIn(
 	result: { restriction?: Restriction | null },
-	meta?: { authProvider?: string; identifierHint?: string | null },
+	meta?: {
+		authProvider?: string;
+		identifierHint?: string | null;
+		transactionId?: number;
+	},
 ): Promise<void> {
-	if (showAccountRestriction(result.restriction)) return;
+	const txId = meta?.transactionId;
+	if (txId !== undefined && !claimAuthTransactionCompletion(txId)) {
+		return;
+	}
+	if (showAccountRestriction(result.restriction)) {
+		if (txId !== undefined) finishAuthTransaction(txId, "ERROR");
+		return;
+	}
 	clearProfileCaches();
 	try {
-		await accountsStore.completeAddAccount(meta);
+		await accountsStore.completeAddAccount({
+			authProvider: meta?.authProvider,
+			identifierHint: meta?.identifierHint,
+		});
 	} catch (error) {
 		console.error("[sign-in] failed to register added account", error);
 	}
+	// Guard again after async account registration in case Cancel arrived mid-finalize.
+	if (txId !== undefined && isAuthTransactionCancelled(txId)) {
+		return;
+	}
 	void noticeStorageBackend();
+	if (txId !== undefined) finishAuthTransaction(txId, "SUCCESS");
 	if (isAppLocked()) {
 		queueRouteWhileLocked("/");
 		return;

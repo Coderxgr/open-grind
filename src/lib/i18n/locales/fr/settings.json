@@ -42,7 +42,34 @@
 		"email": "Adresse e-mail",
 		"password": "Mot de passe",
 		"deleteAccount": "Supprimer le compte",
-		"unimplemented": "Les paramètres du compte ne sont pas encore disponibles. Suivez l’évolution sur {{issueLink}}."
+		"unimplemented": "Les paramètres du compte ne sont pas encore disponibles. Suivez l’évolution sur {{issueLink}}.",
+		"guidance": {
+			"close": "Fermer",
+			"openHelpCenter": "Ouvrir le Centre d’aide",
+			"openLinkFailed": "Impossible d’ouvrir le lien du Centre d’aide.",
+			"email": {
+				"title": "Gérer l’e-mail dans l’application officielle",
+				"bodyOne": "La modification de votre adresse e-mail n’est pas prise en charge dans Open Grind car le contrat API requis n’est pas documenté.",
+				"bodyTwo": "Pour modifier l’e-mail d’un compte e-mail/mot de passe, ouvrez l’application officielle Grindr et allez dans Profil, Paramètres, puis E-mail.",
+				"bodyThree": "Les comptes créés via Google, Facebook ou Apple ne peuvent pas modifier leur e-mail Grindr par cette méthode."
+			},
+			"password": {
+				"title": "Gérer le mot de passe dans l’application officielle",
+				"bodyOne": "La mise à jour du mot de passe n’est pas prise en charge dans Open Grind car le contrat API requis n’est pas documenté.",
+				"bodyTwo": "Utilisez la récupération officielle du mot de passe Grindr ou consultez le Centre d’aide.",
+				"bodyThree": "La récupération peut utiliser un lien par e-mail ou une vérification par SMS selon la méthode de connexion.",
+				"bodyFour": "Pour les comptes créés via un fournisseur tiers, gérez les identifiants auprès de ce fournisseur."
+			},
+			"deleteAccount": {
+				"title": "Supprimer le compte dans l’application officielle",
+				"bodyOne": "La suppression définitive du compte n’est pas prise en charge dans Open Grind car le contrat API et les étapes de vérification ne sont pas documentés.",
+				"bodyTwo": "Retirer un compte dans Open Grind supprime uniquement la connexion locale et ne supprime pas le compte Grindr.",
+				"bodyThree": "Pour supprimer définitivement votre compte, ouvrez l’application officielle Grindr et allez dans Profil, Paramètres, Désactiver, puis Supprimer le compte.",
+				"bodyFour": "La suppression définitive est irréversible.",
+				"bodyFive": "Résiliez séparément tout abonnement actif.",
+				"cancelSubscription": "Modifier ou annuler votre abonnement"
+			}
+		}
 	},
 	"privacy": {
 		"showDistance": {
@@ -381,5 +408,8 @@
 			"unit_many": "ans",
 			"unit_other": "ans"
 		}
+	},
+	"demoMode": {
+		"description": "Remplace les avatars de profil par des illustrations. Les noms, messages et médias restent visibles."
 	}
 }

@@ -8,6 +8,7 @@
 		ADD_TILE_KEY,
 	} from "#lib/components/shared/AddTile.svelte";
 	import MediaGrid from "#lib/components/shared/MediaGrid.svelte";
+	import { formatInteger } from "#lib/i18n/format.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 
@@ -33,6 +34,28 @@
 	void myAlbums.refresh();
 </script>
 
+{#if myAlbums.albums !== null}
+	<div class="flex items-center justify-between gap-2 pb-1 text-xs text-muted-foreground">
+		<span>
+			{#if myAlbums.maxAlbums !== null}
+				{atAlbumCap
+					? t("media.albums.myAlbums.capReached", {
+							used: formatInteger(myAlbums.albums.length),
+							max: formatInteger(myAlbums.maxAlbums),
+						})
+					: t("media.albums.myAlbums.usage", {
+							used: formatInteger(myAlbums.albums.length),
+							max: formatInteger(myAlbums.maxAlbums),
+						})}
+			{:else}
+				{t("media.albums.myAlbums.count", {
+					count: myAlbums.albums.length,
+				})}
+			{/if}
+		</span>
+	</div>
+{/if}
+
 <MediaGrid
 	items={myAlbums.albums}
 	key={(album) => album.albumId}
@@ -48,7 +71,7 @@
 			<AddTile
 				href="/settings/albums/new"
 				label={t("media.albums.add")}
-				class="aspect-(--photo-grid-aspect)"
+				class="aspect-(--photo-grid-aspect) rounded-xl border border-dashed border-border"
 				attach={tiles.item(ADD_TILE_KEY)}
 			/>
 		{/if}

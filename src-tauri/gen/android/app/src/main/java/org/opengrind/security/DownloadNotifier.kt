@@ -76,7 +76,7 @@ object DownloadNotifier {
 		val now = SystemClock.elapsedRealtime()
 		val isTerminal = state == "COMPLETED" || state == "FAILED" || state == "CANCELLED"
 
-		if (state == "CANCELLED") {
+		if (state == "CANCELLED" || state == "PAUSED" || state == "WAITING_FOR_NETWORK") {
 			activeTasks.remove(taskId)
 			lastPostedAt.remove(taskId)
 			manager.cancel(CHANNEL_ID, id)

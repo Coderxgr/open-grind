@@ -27,9 +27,10 @@ use super::registry::register_stream;
 use super::requested::Requested;
 use super::upstream::{refusal_detail, GatewayFailure};
 use super::{
-	MediaProxy, ANDROID_ANSWER_DEADLINE, RETRIED_HEADERS_DEADLINE,
-	STREAMING_PLATFORM,
+	MediaProxy, OperationToken, ANDROID_ANSWER_DEADLINE,
+	RETRIED_HEADERS_DEADLINE, STREAMING_PLATFORM,
 };
+use crate::state::AppState;
 use adapter::{WebViewStream, CHANNEL_SLOTS};
 pub use answer::{answer, Answer, Head};
 pub use fault::Fault;
@@ -46,6 +47,7 @@ const HEAD_DEADLINE: Duration = if STREAMING_PLATFORM {
 
 struct Opening {
 	key: String,
+	token: OperationToken,
 	content_type: Option<String>,
 	head: Head,
 	source: Source,
@@ -78,10 +80,14 @@ pub async fn serve_streamed_until<R: Runtime>(
 	let until = until.unwrap_or_else(|| Instant::now() + HEAD_DEADLINE);
 	let requested = Requested::parse(range);
 	let at = requested.start();
-	let key = cache_key(url).to_owned();
-	if let Some(hit) = app.state::<MediaProxy>().cached(&key).await {
+	let proxy = app.state::<MediaProxy>();
+	let token =
+		proxy.capture_token(app.state::<AppState>().active_profile_id());
+	let key = cache_key(token.profile_id.as_deref(), url);
+	if let Some(hit) = proxy.cached_for_token(&token, &key).await {
 		let opening = Opening {
 			key,
+			token,
 			content_type: hit.content_type,
 			head: Head::of_cached(hit.body.len()),
 			source: Source::Cached(hit.body),
@@ -95,9 +101,22 @@ pub async fn serve_streamed_until<R: Runtime>(
 	let opened = open(app, url, fetcher, &requested);
 	match timeout_at(until, opened).await {
 		Ok(Ok((permit, stream))) => {
+			if !proxy.is_token_valid(
+				&token,
+				app.state::<AppState>().active_profile_id().as_deref(),
+			) {
+				return Served {
+					response: deny(
+						tauri::http::StatusCode::SERVICE_UNAVAILABLE,
+						at,
+					),
+					failure: None,
+				};
+			}
 			let failure = MediaFailure::of_stream_status(stream.status, url);
 			let opening = Opening {
 				key,
+				token,
 				content_type: stream.content_type.clone(),
 				head: Head::of_stream(&stream),
 				source: Source::Live(Box::new(stream)),
@@ -155,7 +174,14 @@ async fn respond<R: Runtime>(
 				tee,
 				idle: IDLE,
 			};
-			launch(app, opening.key, opening.content_type.clone(), pump).await;
+			launch(
+				app,
+				opening.key,
+				opening.token,
+				opening.content_type.clone(),
+				pump,
+			)
+			.await;
 			streamed(Streamed {
 				id,
 				status,
@@ -173,24 +199,31 @@ async fn respond<R: Runtime>(
 async fn launch<R: Runtime, C: Chunks + 'static>(
 	app: &AppHandle<R>,
 	key: String,
+	token: OperationToken,
 	content_type: Option<String>,
 	pump: Pump<C>,
 ) {
 	let proxy = app.state::<MediaProxy>();
 	let mut pumps = proxy.pumps.lock().await;
 	let id = pump.id;
+	let scope = token.scope.clone();
 	let app = app.clone();
 	let handle = tauri::async_runtime::spawn(async move {
 		let outcome = run(pump).await;
 		let proxy = app.state::<MediaProxy>();
+		let current_profile = app.state::<AppState>().active_profile_id();
 		if let Outcome::Finished(Some(body)) = outcome {
-			proxy
-				.cache
-				.lock()
-				.await
-				.put(&key, CachedMedia { content_type, body });
+			if proxy.is_token_valid(&token, current_profile.as_deref())
+				&& key.starts_with(&token.scope)
+			{
+				proxy
+					.cache
+					.lock()
+					.await
+					.put(&key, CachedMedia { content_type, body });
+			}
 		}
 		proxy.pumps.lock().await.remove(&id);
 	});
-	pumps.insert(id, handle);
+	pumps.insert(id, (scope, handle));
 }

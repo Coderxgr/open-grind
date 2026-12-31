@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.TextView
 import androidx.activity.BackEventCompat
@@ -227,7 +228,19 @@ class AppActivity : TauriActivity() {
 		super.onWebViewCreate(webView)
 		webViewRef = webView
 		SecurityController.onWebViewCreate(webView)
-		webView.settings.setGeolocationEnabled(false)
+		if (!BuildConfig.DEBUG) {
+			WebView.setWebContentsDebuggingEnabled(false)
+		}
+		webView.settings.apply {
+			setGeolocationEnabled(false)
+			allowFileAccess = false
+			allowContentAccess = false
+			@Suppress("DEPRECATION")
+			allowFileAccessFromFileURLs = false
+			@Suppress("DEPRECATION")
+			allowUniversalAccessFromFileURLs = false
+			mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+		}
 		webView.isHapticFeedbackEnabled = false
 		webView.addJavascriptInterface(InsetsInterface(), "__AndroidInsets")
 		webView.addJavascriptInterface(BackInterface(), "__AndroidBack")

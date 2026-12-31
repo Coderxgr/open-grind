@@ -29,6 +29,8 @@
 		dimmed = false,
 		disabled = false,
 		clickable = true,
+		selectionVariant = "default",
+		class: className,
 		attach,
 		onclick,
 	}: {
@@ -40,14 +42,17 @@
 		dimmed?: boolean;
 		disabled?: boolean;
 		clickable?: boolean;
+		selectionVariant?: "default" | "subtle";
+		class?: import("svelte/elements").ClassValue;
 		attach?: Attachment<HTMLElement>;
 		onclick?: () => void;
 	} = $props();
 
 	const readyMedia = $derived(readyAlbumMedia(album.content));
 	const tileClass: import("svelte/elements").ClassValue = $derived([
-		"relative isolate flex aspect-(--photo-grid-aspect) items-end overflow-hidden transition-opacity",
+		"relative isolate flex w-full aspect-(--photo-grid-aspect) items-end overflow-hidden transition-opacity",
 		{ "cursor-pointer": clickable, "opacity-50": dimmed },
+		className,
 	]);
 </script>
 
@@ -58,10 +63,12 @@
 		class="absolute inset-0 size-full rounded-[inherit]"
 		imgClass="bg-card-foreground/10"
 	/>
-	<div class="z-1 flex w-full items-center p-1.5">
+	<div
+		class="z-1 flex w-full items-center bg-linear-to-t from-black/60 via-black/20 to-transparent p-1.5 pt-5"
+	>
 		<Badge
 			variant="outline"
-			class="min-w-0 shrink media-pill backdrop-filter-(--bd-chip)"
+			class="min-w-0 shrink border-white/15 text-white media-pill backdrop-filter-(--bd-chip)"
 		>
 			<span
 				class="truncate font-semibold"
@@ -105,7 +112,7 @@
 		{/if}
 	</div>
 	{#if selected}
-		<SelectionOverlay class="z-2" />
+		<SelectionOverlay class="z-2" variant={selectionVariant} />
 	{:else if shareLocked}
 		<div
 			data-slot="album-locked"

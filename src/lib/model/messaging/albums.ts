@@ -148,3 +148,66 @@ export const albumContentUploadResponseSchema = z.object({
 export const albumContentProcessingResponseSchema = z.object({
 	processing: z.boolean(),
 });
+
+/**
+ * Album names are capped at 255 UTF-8 bytes (not UTF-16 code units).
+ */
+export const ALBUM_NAME_MAX_BYTES = 255;
+
+export function albumNameByteLength(albumName: string): number {
+	return new TextEncoder().encode(albumName).length;
+}
+
+/**
+ * Ordered album sharing expiration options matching the server enum
+ * (`AlbumExpiration`) and the reference composer selector.
+ */
+export const ALBUM_EXPIRATION_ORDER: readonly AlbumExpirationType[] = [
+	"ONE_DAY",
+	"ONE_HOUR",
+	"TEN_MINUTES",
+	"ONCE",
+	"INDEFINITE",
+] as const;
+
+export const pressieProfileMiniSchema = z.object({
+	profileId: z.int(),
+	name: z.string().nullable().optional(),
+	profileUrl: z.string().nullable().optional(),
+	onlineUntil: unixTimestampMsSchema.nullable().optional(),
+	distanceKm: z.number().nullable().optional(),
+});
+
+export type PressieProfileMini = z.infer<typeof pressieProfileMiniSchema>;
+
+/**
+ * One album shared with the active account from POST /v3/pressie-albums/feed.
+ * Paywall teaser endpoints are intentionally excluded.
+ */
+export const pressieSharedAlbumSchema = z.object({
+	albumId: z.int(),
+	hasUnseenContent: z.boolean().optional().default(false),
+	albumViewable: z.boolean().optional().default(true),
+	name: z.string().nullable().optional(),
+	ownerProfileId: z.int().optional(),
+	imageCount: z.int().nonnegative().optional(),
+	videoCount: z.int().nonnegative().optional(),
+	coverContent: z
+		.object({
+			id: z.int().optional(),
+			contentType: z.string().optional(),
+			location: z.string().nullable().optional(),
+			coverContent: z.string().nullable().optional(),
+			status: z.string().optional(),
+		})
+		.nullable()
+		.optional(),
+	profile: pressieProfileMiniSchema.nullable().optional(),
+});
+
+export type PressieSharedAlbum = z.infer<typeof pressieSharedAlbumSchema>;
+
+export const pressieAlbumsFeedResponseSchema = z.object({
+	sharedAlbums: z.array(pressieSharedAlbumSchema),
+	nonEmptyPersonalAlbumCount: z.number().optional(),
+});

@@ -1,39 +1,156 @@
 export type DownloadState =
 	| "QUEUED"
+	| "RESOLVING_SOURCE"
+	| "WAITING_FOR_NETWORK"
 	| "CONNECTING"
 	| "DOWNLOADING"
 	| "PAUSING"
 	| "PAUSED"
 	| "RETRY_WAIT"
 	| "VERIFYING"
+	| "EXPORTING"
 	| "FINALIZING"
 	| "COMPLETED"
 	| "FAILED"
 	| "CANCELLING"
-	| "CANCELLED";
+	| "CANCELLED"
+	| "ACCESS_UNAVAILABLE"
+	| "STORAGE_LIMIT_REACHED"
+	| "NEEDS_SOURCE_REFRESH";
+
+export type DownloadPriority = "HIGH" | "NORMAL" | "LOW";
+
+export const PRIORITY_RANK: Readonly<Record<DownloadPriority, number>> = {
+	HIGH: 3,
+	NORMAL: 2,
+	LOW: 1,
+};
+
+/** Anti-starvation boost: +1 effective rank per 2 minutes waiting in queue. */
+export const STARVATION_BOOST_MS = 120_000;
+
+export const SPEED_LIMIT_PRESETS: readonly number[] = [
+	0, // Unlimited
+	512 * 1024, // 512 KiB/s
+	1024 * 1024, // 1 MiB/s
+	2 * 1024 * 1024, // 2 MiB/s
+	5 * 1024 * 1024, // 5 MiB/s
+	10 * 1024 * 1024, // 10 MiB/s
+];
 
 export const VALID_TRANSITIONS: Readonly<
 	Record<DownloadState, readonly DownloadState[]>
 > = {
-	QUEUED: ["CONNECTING", "PAUSED", "CANCELLING", "CANCELLED"],
-	CONNECTING: [
-		"DOWNLOADING",
-		"RETRY_WAIT",
+	QUEUED: [
+		"RESOLVING_SOURCE",
+		"WAITING_FOR_NETWORK",
+		"CONNECTING",
+		"PAUSED",
+		"NEEDS_SOURCE_REFRESH",
+		"CANCELLING",
+		"CANCELLED",
+	],
+	RESOLVING_SOURCE: [
+		"CONNECTING",
+		"WAITING_FOR_NETWORK",
 		"PAUSING",
+		"PAUSED",
+		"ACCESS_UNAVAILABLE",
+		"NEEDS_SOURCE_REFRESH",
 		"FAILED",
 		"CANCELLING",
 	],
-	DOWNLOADING: ["PAUSING", "VERIFYING", "RETRY_WAIT", "FAILED", "CANCELLING"],
-	PAUSING: ["PAUSED", "FAILED", "CANCELLING"],
-	PAUSED: ["QUEUED", "CONNECTING", "CANCELLING", "CANCELLED"],
-	RETRY_WAIT: ["QUEUED", "CONNECTING", "PAUSED", "CANCELLING", "CANCELLED"],
-	VERIFYING: ["FINALIZING", "FAILED", "CANCELLING"],
-	FINALIZING: ["COMPLETED", "FAILED"],
+	WAITING_FOR_NETWORK: [
+		"QUEUED",
+		"RESOLVING_SOURCE",
+		"CONNECTING",
+		"PAUSED",
+		"CANCELLING",
+		"CANCELLED",
+	],
+	CONNECTING: [
+		"DOWNLOADING",
+		"WAITING_FOR_NETWORK",
+		"RETRY_WAIT",
+		"PAUSING",
+		"PAUSED",
+		"ACCESS_UNAVAILABLE",
+		"STORAGE_LIMIT_REACHED",
+		"FAILED",
+		"CANCELLING",
+	],
+	DOWNLOADING: [
+		"PAUSING",
+		"PAUSED",
+		"WAITING_FOR_NETWORK",
+		"VERIFYING",
+		"RETRY_WAIT",
+		"STORAGE_LIMIT_REACHED",
+		"ACCESS_UNAVAILABLE",
+		"FAILED",
+		"CANCELLING",
+	],
+	PAUSING: ["PAUSED", "FAILED", "CANCELLING", "CANCELLED"],
+	PAUSED: [
+		"QUEUED",
+		"RESOLVING_SOURCE",
+		"CONNECTING",
+		"WAITING_FOR_NETWORK",
+		"NEEDS_SOURCE_REFRESH",
+		"CANCELLING",
+		"CANCELLED",
+	],
+	RETRY_WAIT: [
+		"QUEUED",
+		"CONNECTING",
+		"WAITING_FOR_NETWORK",
+		"PAUSED",
+		"CANCELLING",
+		"CANCELLED",
+	],
+	VERIFYING: ["EXPORTING", "FINALIZING", "PAUSED", "FAILED", "CANCELLING"],
+	EXPORTING: ["FINALIZING", "COMPLETED", "FAILED", "STORAGE_LIMIT_REACHED"],
+	FINALIZING: ["COMPLETED", "FAILED", "STORAGE_LIMIT_REACHED"],
 	COMPLETED: [],
-	FAILED: ["QUEUED", "CANCELLED"],
+	FAILED: ["QUEUED", "NEEDS_SOURCE_REFRESH", "CANCELLED"],
 	CANCELLING: ["CANCELLED", "FAILED"],
 	CANCELLED: [],
+	ACCESS_UNAVAILABLE: ["CANCELLED"],
+	STORAGE_LIMIT_REACHED: ["QUEUED", "PAUSED", "CANCELLED"],
+	NEEDS_SOURCE_REFRESH: ["QUEUED", "PAUSED", "CANCELLED"],
 };
+
+export function pickNextScheduledJob<
+	T extends { id: string; priority?: string | null; createdAt: number },
+>(jobs: readonly T[], nowMs = Date.now()): T | null {
+	if (jobs.length === 0) return null;
+	let best: T | null = null;
+	let bestScore = -Infinity;
+	for (const job of jobs) {
+		const p =
+			job.priority === "HIGH" || job.priority === "LOW"
+				? job.priority
+				: "NORMAL";
+		const ageMs = Math.max(0, nowMs - job.createdAt);
+		const score = PRIORITY_RANK[p] + Math.min(3, ageMs / STARVATION_BOOST_MS);
+		if (
+			score > bestScore ||
+			(score === bestScore && best !== null && job.createdAt < best.createdAt)
+		) {
+			best = job;
+			bestScore = score;
+		}
+	}
+	return best;
+}
+
+export function cyclePriority(
+	current: string | null | undefined,
+): DownloadPriority {
+	if (current === "HIGH") return "NORMAL";
+	if (current === "NORMAL" || !current) return "LOW";
+	return "HIGH";
+}
 
 export function canTransition(from: DownloadState, to: DownloadState): boolean {
 	return VALID_TRANSITIONS[from].includes(to);
@@ -112,7 +229,35 @@ export type RangeDecision =
 	| { action: "fail"; reason: string };
 
 /**
- * Validates HTTP Range / Content-Range / ETag responses strictly before appending bytes.
+ * Returns true strictly for strong RFC 9110 quoted ETags ("...").
+ * Rejects weak ETags (W/"..."), unquoted strings, empty tags, and synthetic
+ * length/MIME validators (len:...|ct:...).
+ */
+export function isStrongEtag(raw: string | null | undefined): boolean {
+	if (!raw) return false;
+	const trimmed = raw.trim();
+	if (
+		trimmed.length < 3 ||
+		/^[Ww]\//.test(trimmed) ||
+		!trimmed.startsWith('"') ||
+		!trimmed.endsWith('"')
+	) {
+		return false;
+	}
+	const inner = trimmed.slice(1, -1);
+	if (!inner || inner.includes('"')) return false;
+	for (let i = 0; i < inner.length; i += 1) {
+		if (inner.charCodeAt(i) < 32 || inner.charCodeAt(i) === 127) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Validates HTTP Range / Content-Range / strong ETag responses fail-closed
+ * before appending bytes or reconciling HTTP 416 as complete.
+ * Mirrors Rust `engine::evaluate_range_response_strict`.
  */
 export function evaluateRangeResponse({
 	status,
@@ -120,27 +265,45 @@ export function evaluateRangeResponse({
 	contentRange,
 	expectedEtag,
 	responseEtag,
+	contentEncodingChanged = false,
+	expectedTotalBytes = null,
 }: {
 	status: number;
 	requestedOffset: number;
 	contentRange: string | null;
 	expectedEtag: string | null;
 	responseEtag: string | null;
+	contentEncodingChanged?: boolean;
+	expectedTotalBytes?: number | null;
 }): RangeDecision {
-	if (
-		expectedEtag &&
-		responseEtag &&
-		expectedEtag.trim() !== responseEtag.trim()
-	) {
-		return { action: "restart", reason: "etag-changed" };
-	}
 	if (status === 200) {
 		return requestedOffset > 0
 			? { action: "restart", reason: "server-ignored-range" }
-			: { action: "append", start: 0, total: null };
+			: { action: "append", start: 0, total: expectedTotalBytes };
+	}
+	if (contentEncodingChanged) {
+		return { action: "restart", reason: "encoding-changed" };
+	}
+	const exp = expectedEtag?.trim() ?? "";
+	const resp = responseEtag?.trim() ?? "";
+	if (!exp || !resp) {
+		return { action: "restart", reason: "strong-validator-unavailable" };
+	}
+	if (!isStrongEtag(exp) || !isStrongEtag(resp)) {
+		return { action: "restart", reason: "weak-validator-rejected" };
+	}
+	if (exp !== resp) {
+		return { action: "restart", reason: "etag-changed" };
 	}
 	if (status === 416) {
-		return { action: "reconcile", reason: "range-not-satisfiable" };
+		if (
+			expectedTotalBytes !== null &&
+			expectedTotalBytes > 0 &&
+			requestedOffset === expectedTotalBytes
+		) {
+			return { action: "reconcile", reason: "range-not-satisfiable" };
+		}
+		return { action: "restart", reason: "range-not-satisfiable" };
 	}
 	if (status === 206) {
 		if (!contentRange) {
@@ -155,7 +318,11 @@ export function evaluateRangeResponse({
 		const start = Number.parseInt(match[1]!, 10);
 		const end = Number.parseInt(match[2]!, 10);
 		const total = match[3] === "*" ? null : Number.parseInt(match[3]!, 10);
-		if (start !== requestedOffset || end < start) {
+		if (
+			start !== requestedOffset ||
+			end < start ||
+			(total !== null && end >= total)
+		) {
 			return { action: "restart", reason: "offset-mismatch" };
 		}
 		return { action: "append", start, total };

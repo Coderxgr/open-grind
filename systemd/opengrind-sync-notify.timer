@@ -1,0 +1,11 @@
+[Unit]
+Description=Open Grind Notification Outbox Retry Timer (every 2 minutes)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Persistent=false
+Unit=opengrind-sync-notify.service
+
+[Install]
+WantedBy=timers.target

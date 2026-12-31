@@ -155,6 +155,27 @@ pub fn probe_package(app: &AppHandle, package: &str) -> Baseline {
 	}
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeAppInfo {
+	pub package_name: String,
+	pub version_name: Option<String>,
+	pub version_code: Option<i64>,
+	pub build_type: Option<String>,
+	pub is_debuggable: Option<bool>,
+	pub signer_sha256: Option<String>,
+	pub installed_apk_size_bytes: Option<u64>,
+	pub installed_apk_count: Option<u32>,
+	pub is_split_apk: Option<bool>,
+}
+
+pub fn app_info(app: &AppHandle) -> Option<NativeAppInfo> {
+	plugin(app)
+		.ok()?
+		.run_mobile_plugin::<NativeAppInfo>("appInfo", ())
+		.ok()
+}
+
 pub fn take_outcome(app: &AppHandle) -> Option<Outcome> {
 	let response: OutcomeResponse = plugin(app)
 		.ok()?

@@ -136,6 +136,10 @@ impl Failures {
 		self.entries.clear();
 	}
 
+	pub fn clear_scope(&mut self, scope: &str) {
+		self.entries.retain(|(entry, _)| !entry.starts_with(scope));
+	}
+
 	#[cfg(test)]
 	pub fn is_empty(&self) -> bool {
 		self.entries.is_empty()

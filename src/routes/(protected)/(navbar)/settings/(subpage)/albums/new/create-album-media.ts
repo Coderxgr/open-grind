@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { toast } from "svelte-sonner";
 
+import { httpStatusOf } from "#lib/api/api-error.ts";
 import { showErrorToast } from "#lib/api/error-toast.ts";
 import {
 	createAlbum,
@@ -49,6 +50,14 @@ export async function createAlbumFromMedia({
 		void discardStagedMedia(media ?? inspected.map((pick) => pick.media));
 		if (isPlanLimitReached(error)) {
 			toast.error(t("media.albums.new.errors.albumLimit"));
+			return;
+		}
+		if (httpStatusOf(error) === 402) {
+			toast.error(t("media.albums.myAlbums.createFailedPayment"));
+			return;
+		}
+		if (httpStatusOf(error) === 403) {
+			toast.error(t("media.albums.myAlbums.createFailedForbidden"));
 			return;
 		}
 		showErrorToast({

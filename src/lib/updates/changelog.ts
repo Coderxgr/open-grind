@@ -23,6 +23,21 @@ export interface ParsedReleaseNotes {
 	improvements: string[];
 }
 
+export interface DeveloperAppInfo {
+	packageName: string;
+	versionName: string;
+	versionCode: number | null;
+	androidBuildType: string | null;
+	rustProfile: string;
+	isDebuggable: boolean | null;
+	signerSha256: string | null;
+	signerKind: "dev-signed" | "signed" | "unavailable";
+	installedApkSizeBytes: number | null;
+	installedApkCount: number | null;
+	isSplitApk: boolean | null;
+	grindrVersion: string;
+}
+
 export interface CachedUpdateInfo {
 	checkedAt: number;
 	currentVersion: string | null;
@@ -30,10 +45,17 @@ export interface CachedUpdateInfo {
 	releaseVersion: string | null;
 	releaseDate: string | null;
 	downloadSizeBytes: number | null;
+	apkIsArm64?: boolean;
+	apkName?: string | null;
+	grindrVersion?: string | null;
+	grindrVersionByTag?: Record<string, string>;
+	releaseSource?: "upstream" | "custom-fork";
 	releaseUrl?: string | null;
 	notes: string | null;
 	channel: "stable" | "prerelease" | "dev";
 	releases?: ReleaseEntry[];
+	lastAttemptAt?: number | null;
+	lastAttemptFailed?: boolean;
 }
 
 export interface OfficialReleaseSummary {
@@ -45,7 +67,39 @@ export interface OfficialReleaseSummary {
 	htmlUrl: string;
 	apkName: string | null;
 	apkSizeBytes: number | null;
+	apkIsArm64?: boolean;
 	apkDownloadUrl: string | null;
+	grindrVersion?: string | null;
+	releaseSource?: "upstream" | "custom-fork";
+}
+
+/**
+ * Strips the SvelteKit `OpenGrind/<ver>\ngrindr3/<api>;<build>` envelope
+ * while keeping canonical SemVer intact for comparisons and channel derivation.
+ */
+export function extractCleanVersion(raw: string): string {
+	const trimmed = raw.trim();
+	const firstLine = trimmed.split(/\r?\n/u)[0]?.trim() ?? trimmed;
+	const ogMatch = firstLine.match(/^OpenGrind\/([^\s]+)/iu);
+	const base = ogMatch ? ogMatch[1]! : firstLine;
+	return base.replace(/^v/iu, "").trim();
+}
+
+/**
+ * Formats a version string for user-facing display (`v0.1.0-rc.3`).
+ */
+export function formatDisplayVersion(raw: string): string {
+	const clean = extractCleanVersion(raw);
+	return clean ? `v${clean}` : "";
+}
+
+/**
+ * Extracts Grindr compatibility version from the Vite/SvelteKit version
+ * envelope only as a fallback when native appInfo is unavailable.
+ */
+export function extractInstalledGrindrVersion(raw: string): string | null {
+	const match = raw.match(/grindr3\/([^;\s]+)/iu);
+	return match?.[1]?.trim() || null;
 }
 
 /**
@@ -54,7 +108,7 @@ export interface OfficialReleaseSummary {
  */
 export function compareVersions(a: string, b: string): number {
 	const parse = (raw: string) => {
-		const clean = raw.trim().replace(/^v/iu, "");
+		const clean = extractCleanVersion(raw);
 		const dashIdx = clean.indexOf("-");
 		const corePart = dashIdx === -1 ? clean : clean.slice(0, dashIdx);
 		const prePart = dashIdx === -1 ? "" : clean.slice(dashIdx + 1);
@@ -89,7 +143,7 @@ const CACHE_KEY = "opengrind.developer.lastUpdateCheck.v1";
 export function deriveReleaseChannel(
 	versionName: string,
 ): "stable" | "prerelease" | "dev" {
-	const lower = versionName.toLowerCase();
+	const lower = extractCleanVersion(versionName).toLowerCase();
 	if (lower.includes("dev") || lower.includes("nightly")) return "dev";
 	if (
 		lower.includes("rc") ||
@@ -176,6 +230,31 @@ export function loadCachedUpdateCheck(): CachedUpdateInfo | null {
 				typeof parsed.downloadSizeBytes === "number"
 					? parsed.downloadSizeBytes
 					: null,
+			apkIsArm64:
+				typeof parsed.apkIsArm64 === "boolean"
+					? parsed.apkIsArm64
+					: undefined,
+			apkName:
+				typeof parsed.apkName === "string" ? parsed.apkName : null,
+			grindrVersion:
+				typeof parsed.grindrVersion === "string"
+					? parsed.grindrVersion
+					: null,
+			grindrVersionByTag:
+				parsed.grindrVersionByTag &&
+				typeof parsed.grindrVersionByTag === "object" &&
+				!Array.isArray(parsed.grindrVersionByTag)
+					? Object.fromEntries(
+							Object.entries(parsed.grindrVersionByTag).filter(
+								(pair): pair is [string, string] =>
+									typeof pair[1] === "string",
+							),
+						)
+					: undefined,
+			releaseSource:
+				parsed.releaseSource === "custom-fork"
+					? "custom-fork"
+					: "upstream",
 			releaseUrl:
 				typeof parsed.releaseUrl === "string"
 					? parsed.releaseUrl
@@ -190,6 +269,11 @@ export function loadCachedUpdateCheck(): CachedUpdateInfo | null {
 			releases: Array.isArray(parsed.releases)
 				? parsed.releases
 				: undefined,
+			lastAttemptAt:
+				typeof parsed.lastAttemptAt === "number"
+					? parsed.lastAttemptAt
+					: null,
+			lastAttemptFailed: Boolean(parsed.lastAttemptFailed),
 		};
 	} catch {
 		return null;

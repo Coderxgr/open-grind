@@ -48,9 +48,17 @@ export class ReadReceiptQueue {
 		await this.#markRead(highest.messageId);
 	}
 
-	destroy(): void {
+	cancelAll(): void {
 		if (this.#timer !== null) clearTimeout(this.#timer);
 		this.#timer = null;
-		if (this.#entries.length > 0) void this.flush();
+		this.#deadline = null;
+		this.#entries = [];
+	}
+
+	destroy({ flush = true }: { flush?: boolean } = {}): void {
+		if (this.#timer !== null) clearTimeout(this.#timer);
+		this.#timer = null;
+		if (flush && this.#entries.length > 0) void this.flush();
+		else this.#entries = [];
 	}
 }

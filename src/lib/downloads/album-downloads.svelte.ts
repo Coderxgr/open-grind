@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 640, "skipBlankLines": true, "skipComments": true }] -- Keep download queue state, event wiring, and retry coordination together. */
+/* eslint max-lines: ["error", { "max": 920, "skipBlankLines": true, "skipComments": true }] -- Keep download queue state, pause/resume, priority scheduling, bulk controls, event wiring, and retry coordination together. */
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -8,9 +8,13 @@ import { SvelteSet } from "svelte/reactivity";
 import { registerAccountCache } from "#lib/api/account-caches.ts";
 import {
 	computeRetryDelayMs,
+	cyclePriority,
+	type DownloadPriority,
 	type DownloadState,
 	MAX_AUTO_RETRIES,
+	pickNextScheduledJob,
 } from "#lib/phase05/downloads.ts";
+import { onDownloadNotificationAction } from "#lib/security/security.svelte.ts";
 import {
 	buildSafeAlbumFilename,
 	type DownloadableSlideInput,
@@ -19,10 +23,13 @@ import {
 	remainingEligibleSlides,
 } from "./album-download-helpers.ts";
 import {
+	cleanupNativePartialFile,
 	type DownloadThumbnailResult,
 	loadLocalDownloadThumbnail,
 	mediaKindForMime,
 	notifyNativeDownloadState,
+	setNativeSpeedLimit,
+	syncNativeDownloadService,
 } from "./download-native.ts";
 import {
 	ACTIVE_DOWNLOAD_STATES as ACTIVE_STATES,
@@ -74,15 +81,65 @@ class AlbumDownloadsStore {
 	#epoch = 0;
 	#running = 0;
 	// In-memory only: signed media URLs are NEVER persisted to disk.
-	#pendingSources = new Map<string, { url: string; isVideo: boolean }>();
+	#pendingSources = new Map<
+		string,
+		{ url: string; isVideo: boolean; mediaCategory: string }
+	>();
 	#cancelledIds = new Set<string>();
+	#pausedIds = new Set<string>();
 	#retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	#progressUnlisten: UnlistenFn | null = null;
 	#progressSubscribing = false;
 	#thumbnailCache = new Map<string, DownloadThumbnailResult>();
+	#globalPaused = false;
+	#lastServiceSyncAt = 0;
 
 	constructor() {
 		registerAccountCache({ reset: () => this.clearForAccountSwitch() });
+		onDownloadNotificationAction((action) => {
+			if (action === "pause-all" || action === "service-timeout") {
+				this.pauseAll();
+			} else if (action === "resume-all") {
+				this.resumeAll();
+			}
+		});
+	}
+
+	get aggregateSpeedBps(): number {
+		let sum = 0;
+		for (const item of this.items) {
+			if (ACTIVE_STATES.has(item.state)) {
+				const bps = this.liveMeta[item.id]?.bytesPerSecond;
+				if (typeof bps === "number" && Number.isFinite(bps) && bps > 0) {
+					sum += bps;
+				}
+			}
+		}
+		return sum;
+	}
+
+	#syncService(force = false): void {
+		const now = Date.now();
+		if (!force && now - this.#lastServiceSyncAt < 400) return;
+		this.#lastServiceSyncAt = now;
+		let activeCount = 0;
+		let pausedCount = 0;
+		let queuedCount = 0;
+		for (const it of this.items) {
+			if (ACTIVE_STATES.has(it.state)) activeCount += 1;
+			else if (it.state === "PAUSED" || it.state === "WAITING_FOR_NETWORK") {
+				pausedCount += 1;
+			} else if (it.state === "QUEUED") {
+				queuedCount += 1;
+			}
+		}
+		syncNativeDownloadService({
+			activeCount,
+			pausedCount,
+			queuedCount,
+			speedBps: this.aggregateSpeedBps,
+			enabled: downloadPrefs.backgroundDownloads && downloadPrefs.notifications,
+		});
 	}
 
 	#setLiveMeta(id: string, meta: DownloadLiveMeta | null): void {
@@ -111,6 +168,8 @@ class AlbumDownloadsStore {
 			const nextState =
 				payload.state === "CONNECTING" ||
 				payload.state === "DOWNLOADING" ||
+				payload.state === "PAUSED" ||
+				payload.state === "VERIFYING" ||
 				payload.state === "FINALIZING"
 					? payload.state
 					: existing.state;
@@ -130,6 +189,7 @@ class AlbumDownloadsStore {
 				payload.received,
 				payload.total ?? existing.totalBytes ?? null,
 			);
+			this.#syncService();
 		})
 			.then((unlisten) => {
 				this.#progressUnlisten = unlisten;
@@ -154,6 +214,7 @@ class AlbumDownloadsStore {
 			}
 		});
 		downloadPrefs.load();
+		setNativeSpeedLimit(downloadPrefs.speedLimitBytesPerSec);
 		this.#ensureProgressListener();
 		const epoch = ++this.#epoch;
 		try {
@@ -195,8 +256,11 @@ class AlbumDownloadsStore {
 		this.#retryTimers.clear();
 		this.#pendingSources.clear();
 		this.#cancelledIds.clear();
+		this.#pausedIds.clear();
 		this.#thumbnailCache.clear();
+		this.#globalPaused = false;
 		this.#running = 0;
+		this.#syncService(true);
 	}
 
 	existingContentIdsForAlbum(albumId: number): Set<number> {
@@ -243,6 +307,7 @@ class AlbumDownloadsStore {
 		isVideo,
 		mimeType,
 		index,
+		mediaCategory,
 	}: {
 		albumId: number | null;
 		contentId: number;
@@ -250,6 +315,7 @@ class AlbumDownloadsStore {
 		isVideo: boolean;
 		mimeType: string;
 		index: number;
+		mediaCategory?: string;
 	}): { status: "queued"; item: DownloadItem } | { status: "duplicate" } {
 		const dup = this.items.find(
 			(it) =>
@@ -267,14 +333,24 @@ class AlbumDownloadsStore {
 			index,
 			uniqueToken: id.slice(-8),
 		});
+		const resolvedCategory =
+			mediaCategory ??
+			(albumId !== null && albumId > 0
+				? "album"
+				: mediaKindForMime(mimeType));
 		const item = createQueuedDownloadItem({
 			id,
 			displayName,
 			mimeType,
 			albumId,
 			contentId,
+			mediaKind: mediaKindForMime(mimeType),
 		});
-		this.#pendingSources.set(id, { url: sourceUrl, isVideo });
+		this.#pendingSources.set(id, {
+			url: sourceUrl,
+			isVideo,
+			mediaCategory: resolvedCategory,
+		});
 		this.items = [item, ...this.items];
 		void this.#persist();
 		this.#pump();
@@ -288,6 +364,7 @@ class AlbumDownloadsStore {
 		index: number;
 		albumViewable: boolean;
 		ourAlbum: boolean;
+		mediaCategory?: string;
 	}): Promise<
 		| { status: "queued"; item: DownloadItem }
 		| { status: "duplicate" }
@@ -305,6 +382,8 @@ class AlbumDownloadsStore {
 			isVideo: check.isVideo,
 			mimeType: check.mimeType,
 			index: opts.index,
+			mediaCategory:
+				opts.mediaCategory ?? (opts.albumId > 0 ? "album" : undefined),
 		});
 	}
 
@@ -332,6 +411,7 @@ class AlbumDownloadsStore {
 			isVideo: false,
 			mimeType: check.mimeType,
 			index: 0,
+			mediaCategory: "audio",
 		});
 	}
 
@@ -373,46 +453,173 @@ class AlbumDownloadsStore {
 		const wasActive =
 			ACTIVE_STATES.has(item.state) || this.#pendingSources.has(id);
 		this.#cancelledIds.add(id);
+		this.#pausedIds.delete(id);
 		this.#pendingSources.delete(id);
+		cleanupNativePartialFile(id);
 		if (wasActive) {
 			void invoke("album_media_cancel_download", { taskId: id }).catch(
 				() => {},
 			);
 			notifySafely(id, "CANCELLED", 0, null);
 		}
+		this.#setLiveMeta(id, null);
 		this.#patch(id, {
 			state: "CANCELLED",
 			errorReason: null,
+			pauseReason: null,
+			partialFileRef: null,
+			partialSha256: null,
+			resumeMode: null,
 			updatedAt: Date.now(),
 		});
+		this.#syncService(true);
 		void this.#persist();
 	}
 
-	retry(id: string): boolean {
+	pause(id: string): boolean {
 		const item = this.items.find((it) => it.id === id);
-		if (!item || (item.state !== "FAILED" && item.state !== "PAUSED")) {
+		if (!item) return false;
+		if (item.state === "PAUSED" || item.state === "PAUSING") return true;
+		const timer = this.#retryTimers.get(id);
+		if (timer) {
+			clearTimeout(timer);
+			this.#retryTimers.delete(id);
+		}
+		if (item.state === "QUEUED" || item.state === "RETRY_WAIT" || item.state === "WAITING_FOR_NETWORK") {
+			this.#pausedIds.add(id);
+			this.#setLiveMeta(id, null);
+			this.#patch(id, {
+				state: "PAUSED",
+				pauseReason: "user",
+				updatedAt: Date.now(),
+			});
+			notifySafely(id, "PAUSED", item.downloadedBytes, item.totalBytes);
+			this.#syncService(true);
+			void this.#persist();
+			return true;
+		}
+		if (ACTIVE_STATES.has(item.state)) {
+			this.#pausedIds.add(id);
+			this.#patch(id, {
+				state: "PAUSING",
+				pauseReason: "user",
+				updatedAt: Date.now(),
+			});
+			void invoke("album_media_pause_download", { taskId: id }).catch(
+				() => {},
+			);
+			this.#syncService(true);
+			return true;
+		}
+		return false;
+	}
+
+	resume(id: string): boolean {
+		const item = this.items.find((it) => it.id === id);
+		if (!item) return false;
+		if (
+			item.state !== "PAUSED" &&
+			item.state !== "WAITING_FOR_NETWORK" &&
+			item.state !== "FAILED"
+		) {
 			return false;
 		}
 		if (!this.#pendingSources.has(id)) {
 			this.#patch(id, {
+				needsSourceRefresh: true,
 				errorReason: "reopen-album-to-retry",
 				updatedAt: Date.now(),
 			});
 			void this.#persist();
 			return false;
 		}
+		this.#globalPaused = false;
+		this.#pausedIds.delete(id);
 		this.#cancelledIds.delete(id);
 		this.#setLiveMeta(id, null);
 		this.#patch(id, {
 			state: "QUEUED",
-			downloadedBytes: 0,
-			totalBytes: null,
+			pauseReason: null,
 			errorReason: null,
+			needsSourceRefresh: false,
 			updatedAt: Date.now(),
 		});
+		this.#syncService(true);
 		void this.#persist();
 		this.#pump();
 		return true;
+	}
+
+	pauseAll(): number {
+		this.#globalPaused = true;
+		let count = 0;
+		for (const item of this.items) {
+			if (
+				item.state === "QUEUED" ||
+				item.state === "RETRY_WAIT" ||
+				item.state === "WAITING_FOR_NETWORK" ||
+				ACTIVE_STATES.has(item.state)
+			) {
+				if (this.pause(item.id)) count += 1;
+			}
+		}
+		this.#syncService(true);
+		return count;
+	}
+
+	resumeAll(): number {
+		this.#globalPaused = false;
+		let count = 0;
+		for (const item of this.items) {
+			if (
+				(item.state === "PAUSED" || item.state === "WAITING_FOR_NETWORK") &&
+				this.#pendingSources.has(item.id)
+			) {
+				if (this.resume(item.id)) count += 1;
+			}
+		}
+		this.#syncService(true);
+		return count;
+	}
+
+	cancelAll(): number {
+		let count = 0;
+		for (const item of [...this.items]) {
+			if (
+				item.state !== "COMPLETED" &&
+				item.state !== "CANCELLED"
+			) {
+				this.cancel(item.id);
+				count += 1;
+			}
+		}
+		this.#globalPaused = false;
+		this.#syncService(true);
+		return count;
+	}
+
+	setPriority(id: string, priority: DownloadPriority): void {
+		const item = this.items.find((it) => it.id === id);
+		if (!item || item.state === "COMPLETED" || item.state === "CANCELLED") {
+			return;
+		}
+		this.#patch(id, { priority, updatedAt: Date.now() });
+		void this.#persist();
+	}
+
+	cycleJobPriority(id: string): void {
+		const item = this.items.find((it) => it.id === id);
+		if (!item) return;
+		this.setPriority(id, cyclePriority(item.priority));
+	}
+
+	setSpeedLimit(bytesPerSecond: number): void {
+		downloadPrefs.setSpeedLimitBytesPerSec(bytesPerSecond);
+		setNativeSpeedLimit(downloadPrefs.speedLimitBytesPerSec);
+	}
+
+	retry(id: string): boolean {
+		return this.resume(id);
 	}
 
 	removeRecord(id: string): void {
@@ -498,40 +705,60 @@ class AlbumDownloadsStore {
 	}
 
 	#pump(): void {
+		if (this.#globalPaused) return;
 		const max = downloadPrefs.concurrency;
 		while (this.#running < max) {
-			const next = this.items.find(
+			const eligible = this.items.filter(
 				(it) =>
-					it.state === "QUEUED" && this.#pendingSources.has(it.id),
+					it.state === "QUEUED" &&
+					this.#pendingSources.has(it.id) &&
+					!this.#pausedIds.has(it.id) &&
+					!this.#cancelledIds.has(it.id),
 			);
+			const next = pickNextScheduledJob(eligible);
 			if (!next) break;
 			void this.#runOne(next.id);
 		}
+		this.#syncService();
 	}
 
 	async #runOne(id: string): Promise<void> {
 		const profileId = this.#profileId;
 		const source = this.#pendingSources.get(id);
 		const epoch = this.#epoch;
-		if (!profileId || !source || this.#cancelledIds.has(id)) return;
+		if (
+			!profileId ||
+			!source ||
+			this.#cancelledIds.has(id) ||
+			this.#pausedIds.has(id)
+		) {
+			return;
+		}
 
 		this.#running += 1;
 		this.#patch(id, {
 			state: "CONNECTING" satisfies DownloadState,
 			updatedAt: Date.now(),
 		});
+		this.#syncService(true);
 		try {
 			if (downloadPrefs.wifiOnly) {
 				try {
 					const net = await invoke<NetworkStatusWire>(
 						"security_get_network_status",
 					);
-					if (net.metered === true || net.transport === "cellular") {
+					if (
+						net.available === false ||
+						net.metered === true ||
+						net.transport === "cellular"
+					) {
 						this.#patch(id, {
-							state: "FAILED",
+							state: "WAITING_FOR_NETWORK",
+							pauseReason: "network",
 							errorReason: "wifi-required",
 							updatedAt: Date.now(),
 						});
+						notifySafely(id, "WAITING_FOR_NETWORK", 0, null);
 						void this.#persist();
 						return;
 					}
@@ -539,11 +766,19 @@ class AlbumDownloadsStore {
 					// If connectivity probe is unsupported on host, proceed safely.
 				}
 			}
-			if (epoch !== this.#epoch || this.#cancelledIds.has(id)) return;
+			if (
+				epoch !== this.#epoch ||
+				this.#cancelledIds.has(id) ||
+				this.#pausedIds.has(id)
+			) {
+				return;
+			}
 			const item = this.items.find((it) => it.id === id);
 			if (!item) return;
 
 			this.#ensureProgressListener();
+			const resumeFromPart =
+				item.downloadedBytes > 0 && Boolean(item.partialFileRef);
 			const saved = await invoke<SavedMediaResponse>(
 				"album_media_save_to_device",
 				{
@@ -553,18 +788,57 @@ class AlbumDownloadsStore {
 					mimeType: item.mimeType,
 					isVideo: source.isVideo,
 					taskId: id,
+					mediaCategory: source.mediaCategory,
+					resumeFromPart,
+					expectedTotalBytes: item.expectedTotalBytes ?? item.totalBytes ?? null,
+					expectedRepresentation: item.representationValidator ?? null,
+					expectedPartialSha256: item.partialSha256 ?? null,
 				},
 			);
 			if (epoch !== this.#epoch || this.#cancelledIds.has(id)) return;
 
-			this.#pendingSources.delete(id);
 			this.#setLiveMeta(id, null);
 			const now = Date.now();
+			if (saved.outcome === "paused") {
+				this.#pausedIds.add(id);
+				this.#patch(id, {
+					state: "PAUSED",
+					downloadedBytes: saved.pausedBytes ?? saved.sizeBytes,
+					totalBytes: saved.totalBytes ?? item.totalBytes,
+					expectedTotalBytes: saved.totalBytes ?? item.expectedTotalBytes ?? null,
+					supportsRange: Boolean(saved.supportsRange),
+					representationValidator: saved.representationValidator ?? null,
+					partialSha256: saved.partialSha256 ?? null,
+					resumeMode: saved.resumeMode ?? "restart-no-strong-validator",
+					partialFileRef: id,
+					pauseReason: "user",
+					updatedAt: now,
+				});
+				notifySafely(
+					id,
+					"PAUSED",
+					saved.pausedBytes ?? saved.sizeBytes,
+					saved.totalBytes ?? item.totalBytes ?? null,
+				);
+				void this.#persist();
+				return;
+			}
+
+			this.#pendingSources.delete(id);
+			this.#pausedIds.delete(id);
 			this.#patch(id, {
 				state: "COMPLETED",
 				displayName: saved.displayName,
 				downloadedBytes: saved.sizeBytes,
 				totalBytes: saved.sizeBytes,
+				expectedTotalBytes: saved.sizeBytes,
+				supportsRange: Boolean(saved.supportsRange),
+				representationValidator: saved.representationValidator ?? null,
+				partialSha256: null,
+				resumeMode: saved.resumeMode ?? "fresh",
+				partialFileRef: null,
+				pauseReason: null,
+				needsSourceRefresh: false,
 				sha256: saved.sha256,
 				fileUri: saved.fileUri,
 				destinationKind: saved.destinationKind ?? "default",
@@ -635,6 +909,7 @@ class AlbumDownloadsStore {
 			}
 		} finally {
 			this.#running = Math.max(0, this.#running - 1);
+			this.#syncService(true);
 			if (epoch === this.#epoch) this.#pump();
 		}
 	}
@@ -647,7 +922,7 @@ class AlbumDownloadsStore {
 			await invoke("downloads_meta_save", {
 				profileId,
 				manifest: {
-					version: 1,
+					version: 2,
 					profileId,
 					items: this.items.slice(0, 200),
 				},

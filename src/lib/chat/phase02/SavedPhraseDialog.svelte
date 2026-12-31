@@ -28,12 +28,14 @@
 
 	let text = $state("");
 	let busy = $state(false);
+	let closing = $state(false);
 	let submitError = $state<string | null>(null);
 	let inputEl: HTMLTextAreaElement | null = $state(null);
 
 	$effect(() => {
 		if (!open) return;
 		text = initialText;
+		closing = false;
 		submitError = null;
 		void tick().then(() => {
 			inputEl?.focus();
@@ -74,7 +76,7 @@
 	}
 
 	async function handleSave(): Promise<void> {
-		if (busy || !validation.ok) return;
+		if (busy || closing || !validation.ok) return;
 		busy = true;
 		submitError = null;
 		try {
@@ -87,6 +89,7 @@
 				return;
 			}
 			const savedText = validation.text;
+			closing = true;
 			inputEl?.blur();
 			open = false;
 			onSaved?.(savedText);
@@ -124,7 +127,7 @@
 				<span class="text-destructive">
 					{#if submitError}
 						{submitError}
-					{:else if !validation.ok && text.trim().length > 0}
+					{:else if !busy && !closing && !validation.ok && text.trim().length > 0}
 						{errorLabel(validation.reason)}
 					{/if}
 				</span>
@@ -150,7 +153,7 @@
 			</AlertDialog.Cancel>
 			<Button
 				type="button"
-				disabled={busy || !validation.ok}
+				disabled={busy || closing || !validation.ok}
 				onclick={() => void handleSave()}
 			>
 				{t("chat.savedPhrases.save")}

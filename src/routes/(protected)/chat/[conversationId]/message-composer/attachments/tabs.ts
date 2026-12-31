@@ -1,4 +1,5 @@
 import type { MessageKey } from "#lib/i18n/index.ts";
+import type { AlbumExpirationType } from "#lib/model/messaging/albums.ts";
 
 export type Tab = "media" | "albums" | "location";
 
@@ -17,6 +18,24 @@ export const selectionActionKeys = {
 	sendLocation: "chat.composer.attachments.actions.sendLocation",
 } as const satisfies Record<SelectionAction, MessageKey>;
 
+export type AlbumExpiryOption = {
+	value: AlbumExpirationType;
+	label: string;
+};
+
+export type AlbumExpiryControl = {
+	title: string;
+	label: string;
+	selected: AlbumExpirationType;
+	options: AlbumExpiryOption[];
+	select: (value: AlbumExpirationType) => void;
+};
+
 export type TabSelection = { count: number; action: SelectionAction };
 
-export type SelectionTab = { submitSelection: () => void };
+export type SelectionTab = {
+	submitSelection: () => void;
+	actionLabel?: () => string;
+	expiryControl?: () => AlbumExpiryControl | null;
+	busy?: () => boolean;
+};

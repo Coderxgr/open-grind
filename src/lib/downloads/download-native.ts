@@ -84,3 +84,39 @@ export function notifyNativeDownloadState({
 		// Non-Android / unsupported platforms ignore native download notifications.
 	});
 }
+
+export function syncNativeDownloadService({
+	activeCount,
+	pausedCount,
+	queuedCount,
+	speedBps,
+	enabled,
+}: {
+	activeCount: number;
+	pausedCount: number;
+	queuedCount: number;
+	speedBps: number;
+	enabled: boolean;
+}): void {
+	void invoke("download_service_sync", {
+		activeCount,
+		pausedCount,
+		queuedCount,
+		speedBps: Math.max(0, Math.round(speedBps)),
+		enabled,
+	}).catch(() => {
+		// Non-Android / unsupported platforms ignore foreground service sync.
+	});
+}
+
+export function setNativeSpeedLimit(bytesPerSecond: number): void {
+	void invoke("album_media_set_speed_limit", {
+		bytesPerSecond: Math.max(0, Math.round(bytesPerSecond)),
+	}).catch(() => {
+		// Ignore on non-Tauri environments.
+	});
+}
+
+export function cleanupNativePartialFile(taskId: string): void {
+	void invoke("download_cleanup_partial", { taskId }).catch(() => {});
+}

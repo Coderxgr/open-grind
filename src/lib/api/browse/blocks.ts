@@ -7,6 +7,10 @@ import {
 	markProfileUnviewable,
 	markProfileViewable,
 } from "#lib/api/users/profile-viewability.ts";
+import {
+	notifyProfileBlocked,
+	notifyProfileUnblocked,
+} from "#lib/chat/block-invalidation.ts";
 import type { Profile } from "#lib/model/users/profiles.ts";
 
 const getBlockedUsersResponseSchema = z.object({
@@ -68,6 +72,7 @@ export async function blockUser({
 		if (!blocking.some((blocked) => blocked.profileId === profileId))
 			throw new BlockDidNotStickError();
 		markProfileUnviewable(profileId);
+		notifyProfileBlocked(profileId);
 	} catch (error) {
 		if (!superseded()) throw error;
 	} finally {
@@ -89,4 +94,5 @@ export async function unblockUser({
 			),
 	});
 	markProfileViewable(profileId);
+	notifyProfileUnblocked(profileId);
 }

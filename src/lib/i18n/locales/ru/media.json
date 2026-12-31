@@ -1,6 +1,19 @@
 {
 	"lightbox": {
 		"zoom": "Приблизить",
+		"download": "Скачать",
+		"downloadAll": "Скачать всё",
+		"downloadQueued": "Добавлено в менеджер загрузок",
+		"downloadAlreadyQueued": "Уже в очереди или скачано",
+		"downloadUnavailable": "Этот элемент нельзя скачать",
+		"downloadSaveMore_one": "Сохранить ещё {{count}}",
+		"downloadSaveMore_few": "Сохранить ещё {{count}}",
+		"downloadSaveMore_many": "Сохранить ещё {{count}}",
+		"downloadBatchQueued_one": "{{count}} элемент добавлен в менеджер загрузок",
+		"downloadBatchQueued_few": "{{count}} элемента добавлено в менеджер загрузок",
+		"downloadBatchQueued_many": "{{count}} элементов добавлено в менеджер загрузок",
+		"downloadBatchPartial": "{{queued}} в очереди · {{failed}} недоступно",
+		"downloadBatchFull": "{{queued}} в очереди · {{skipped}} пропущено · {{failed}} недоступно",
 		"previous": "Предыдущее",
 		"next": "Следующее",
 		"errors": {
@@ -111,6 +124,15 @@
 	},
 	"albums": {
 		"add": "Добавить альбом",
+		"myAlbums": {
+			"count_one": "{{count}} альбом",
+			"count_few": "{{count}} альбома",
+			"count_many": "{{count}} альбомов",
+			"usage": "{{used}}/{{max}} альбомов",
+			"capReached": "Достигнут лимит альбомов ({{used}}/{{max}})",
+			"createFailedPayment": "Для создания новых альбомов нужна подписка.",
+			"createFailedForbidden": "Нет прав для создания альбома."
+		},
 		"new": {
 			"empty": {
 				"title": "Добавьте фото, чтобы начать альбом",
@@ -133,16 +155,29 @@
 				"markedForRemoval_many": "{{count}} элементов помечено для удаления"
 			},
 			"header": {
+				"albumNameLabel": "Название альбома",
 				"sharedWith": "Доступ открыт для",
+				"sharedWithCount": "Доступ открыт ({{total}})",
+				"sharedWithUnavailable": "Доступ открыт (—)",
 				"updated": "Обновлен {{date}}",
+				"itemsAndUpdated": "{{items}} · обновлен {{date}}",
 				"mediaUsage": "{{photos}}/{{maxPhotos}} фото, {{videos}}/{{maxVideos}} видео",
+				"coverHint": "Обложка берётся из первого готового элемента. Переместите, чтобы изменить.",
 				"a11y": {
 					"preview": "Предпросмотр альбома"
 				}
 			},
 			"name": {
 				"label": "Название альбома",
-				"hint": "Только вы видите название альбома"
+				"hint": "Только вы видите название альбома",
+				"edit": "Переименовать альбом",
+				"dialogTitle": "Переименовать альбом",
+				"tooLong": "Название альбома не может превышать 255 байт.",
+				"save": "Сохранить",
+				"cancel": "Отмена",
+				"errors": {
+					"renameFailed": "Не удалось переименовать альбом"
+				}
 			},
 			"menu": {
 				"delete": "Удалить альбом",
@@ -159,9 +194,26 @@
 				}
 			},
 			"content": {
+				"sectionPhotos": "Фото",
+				"sectionMedia": "Фото и видео",
+				"coverBadge": "Обложка",
+				"holdPhotoToReorder": "Удерживайте фото для сортировки",
+				"holdItemToReorder": "Удерживайте элемент для сортировки",
 				"addMedia": "Добавить фото или видео",
 				"addToAlbum": "Добавить в альбом",
 				"dropToAdd": "Отпустите, чтобы добавить в альбом",
+				"deleted": "Элемент удален из альбома",
+				"deleteConfirm": {
+					"photoTitle": "Удалить это фото?",
+					"videoTitle": "Удалить это видео?",
+					"description": "Элемент будет удален из альбома. Скачанные локальные копии не удаляются.",
+					"confirm": "Удалить"
+				},
+				"errors": {
+					"deleteFailed": "Не удалось удалить элемент",
+					"reorderFailed": "Не удалось изменить порядок медиа",
+					"reorderProcessing": "Нельзя менять порядок, пока элемент обрабатывается."
+				},
 				"empty": {
 					"title": "Пока нет медиа",
 					"description": "Добавленные фото и видео появятся здесь."
@@ -183,12 +235,57 @@
 		},
 		"sharedWith": {
 			"title": "Доступ открыт для",
+			"sectionHeading": "Доступ открыт ({{total}})",
+			"sectionHeadingPlain": "Доступ открыт",
+			"unshare": "Закрыть",
+			"unshareWith": "Закрыть доступ для {{name}}",
+			"unshareAll": "Закрыть всем",
+			"unshareSuccess": "Доступ закрыт",
+			"unshareAllSuccess": "Доступ закрыт для всех",
+			"unshareAllPartial": "Удалено: {{succeeded}}, ошибок: {{failed}}, осталось: {{remaining}}",
+			"tryAgain": "Повторить",
+			"unshareConfirm": {
+				"title": "Закрыть доступ для {{name}}?",
+				"description": "Пользователь потеряет доступ к альбому. Альбом и медиа сохранятся."
+			},
+			"unshareAllConfirm": {
+				"title": "Закрыть доступ для всех?",
+				"description_one": "{{count}} человек потеряет доступ к альбому. Альбом и медиа сохранятся.",
+				"description_few": "{{count}} человека потеряют доступ к альбому. Альбом и медиа сохранятся.",
+				"description_many": "{{count}} человек потеряют доступ к альбому. Альбом и медиа сохранятся."
+			},
+			"errors": {
+				"loadFailed": "Не удалось загрузить список",
+				"loadMoreFailed": "Не удалось загрузить ещё пользователей",
+				"unshareFailed": "Не удалось закрыть доступ"
+			},
 			"empty": {
 				"title": "Список пуст",
 				"description": "Люди, с которыми вы делитесь этим альбомом, появятся здесь."
 			},
 			"a11y": {
 				"sharing": "Вы поделились"
+			}
+		},
+		"inbox": {
+			"myAlbums": "Мои альбомы",
+			"emptyTitle": "Нет общих альбомов",
+			"emptyDescription": "Альбомы, которыми с вами поделились, появятся здесь.",
+			"openAlbum": "Открыть {{name}}",
+			"openAlbumUnseen": "Открыть {{name}}, новое содержимое",
+			"lockedLabel": "Закрыто",
+			"expiredOrUnavailable": "Альбом больше недоступен",
+			"removeAlbum": "Убрать альбом",
+			"removed": "Альбом убран",
+			"removeConfirm": {
+				"title": "Убрать этот альбом?",
+				"description": "Он исчезнет из списка общих альбомов, и доступ будет потерян."
+			},
+			"errors": {
+				"removeFailed": "Не удалось убрать альбом",
+				"network": "Не удалось связаться с сервером. Проверьте подключение.",
+				"auth": "Нет доступа к просмотру общих альбомов.",
+				"unavailable": "Общие альбомы сейчас недоступны."
 			}
 		},
 		"uploads": {

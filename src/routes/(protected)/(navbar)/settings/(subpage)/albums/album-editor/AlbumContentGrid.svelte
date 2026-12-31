@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { albumRoom, isVideoContent } from "#lib/components/album/album.ts";
+	import {
+		albumCoverContent,
+		albumRoom,
+		isVideoContent,
+	} from "#lib/components/album/album.ts";
 	import { drawerPhotoUploads } from "#lib/components/media-sheet/drawer-photos.ts";
 	import PreviousUploadsSheet from "#lib/components/media-sheet/PreviousUploadsSheet.svelte";
 	import MediaSlotGrid from "#lib/components/shared/MediaSlotGrid.svelte";
@@ -89,6 +93,12 @@
 		})),
 	);
 
+	const coverItemId = $derived(albumCoverContent(content)?.contentId ?? null);
+	const hasVideos = $derived(
+		content.some((item) => isVideoContent(item.contentType)) ||
+			pending.some((item) => item.kind === "video"),
+	);
+
 	const contentSlots = $derived(
 		content.map((item, index) => {
 			const video = isVideoContent(item.contentType);
@@ -102,6 +112,10 @@
 				}),
 				deleteLabel: t(keys.remove, { slot }),
 				undoLabel: t(keys.keep, { slot }),
+				badge:
+					item.contentId === coverItemId && !item.processing
+						? t("media.albums.editor.content.coverBadge")
+						: undefined,
 				video,
 				pending: item.processing,
 				onDelete: () => onToggleRemoved(item.contentId),
@@ -160,6 +174,13 @@
 		{slots}
 		removed={removedKeys}
 		disabled={saving || pending.length > 0}
+		aspectClass="aspect-3/4"
+		sectionLabel={hasVideos
+			? t("media.albums.editor.content.sectionMedia")
+			: t("media.albums.editor.content.sectionPhotos")}
+		reorderHint={hasVideos
+			? t("media.albums.editor.content.holdItemToReorder")
+			: t("media.albums.editor.content.holdPhotoToReorder")}
 		add={{
 			label: t("media.albums.editor.content.addMedia"),
 			disabled: saving || adding || full,

@@ -1,13 +1,22 @@
+<!-- eslint-disable svelte/max-lines-per-block -- Keep auth cancellation guards co-located with sign-in handlers. -->
 <script lang="ts">
 	import SiApple from "@icons-pack/svelte-simple-icons/icons/SiApple";
 	import SiFacebook from "@icons-pack/svelte-simple-icons/icons/SiFacebook";
 	import SiGoogle from "@icons-pack/svelte-simple-icons/icons/SiGoogle";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
+	import { onMount } from "svelte";
 	import { toast } from "svelte-sonner";
 	import z from "zod";
 
 	import { accountsStore } from "#lib/accounts/accounts.svelte.ts";
+	import {
+		beginAuthTransaction,
+		cancelActiveAuthTransaction,
+		finishAuthTransaction,
+		isAuthTransactionCancelled,
+		setAuthTransactionPhase,
+	} from "#lib/api/auth-transaction.ts";
 	import { googleSignInMode } from "#lib/api/google-handoff-state.svelte.ts";
 	import { callMethod } from "#lib/api/methods.ts";
 	import {
@@ -100,13 +109,36 @@
 	let email = $state("");
 	let password = $state("");
 	let submitting: false | "password" | OauthProvider = $state(false);
+	let cancelling = $state(false);
+	let currentTxId: number | null = null;
+	// Preserve Add Account mode even if a redirect or OAuth back-link drops `?addAccount=1`.
 	const isAddAccountMode = $derived(
-		page.url.searchParams.get("addAccount") === "1",
+		page.url.searchParams.get("addAccount") === "1" ||
+			accountsStore.registry.pendingRestoreAccountId !== null,
+	);
+	const showCancelAction = $derived(
+		isAddAccountMode || submitting !== false,
 	);
 
-	async function cancelAddAccount(): Promise<void> {
-		if (submitting) return;
-		await accountsStore.cancelAddAccount();
+	onMount(() => {
+		void accountsStore.load();
+	});
+
+	async function cancelSignInOrAddAccount(): Promise<void> {
+		if (cancelling) return;
+		cancelActiveAuthTransaction();
+		currentTxId = null;
+		submitting = false;
+		helperDialog = null;
+		if (!isAddAccountMode) {
+			return;
+		}
+		cancelling = true;
+		try {
+			await accountsStore.cancelAddAccount();
+		} finally {
+			cancelling = false;
+		}
 	}
 
 	const refusedCredentialsSchema = z.union([
@@ -154,13 +186,23 @@
 
 	async function signIn(event: SubmitEvent) {
 		event.preventDefault();
-		if (submitting) return;
+		if (submitting || cancelling) return;
+		const txId = beginAuthTransaction("SIGNING_IN");
+		currentTxId = txId;
 		submitting = "password";
 		try {
-			const refusal = await trySignIn();
-			if (refusal) await trySignInWithCaptcha(refusal);
+			setAuthTransactionPhase(txId, "WAITING_FOR_SERVER");
+			const refusal = await trySignIn(undefined, txId);
+			if (isAuthTransactionCancelled(txId)) return;
+			if (refusal) await trySignInWithCaptcha(refusal, txId);
 		} finally {
-			submitting = false;
+			if (currentTxId === txId) {
+				currentTxId = null;
+				submitting = false;
+			}
+			if (!isAuthTransactionCancelled(txId)) {
+				finishAuthTransaction(txId, "ERROR");
+			}
 		}
 	}
 
@@ -178,18 +220,29 @@
 		return null;
 	}
 
-	async function trySignIn(captchaToken?: string): Promise<Refusal | null> {
+	async function trySignIn(
+		captchaToken?: string,
+		txId?: number,
+	): Promise<Refusal | null> {
 		try {
-			await finishSignIn(
-				await callMethod("sign_in_with_email", {
-					email,
-					password,
-					captchaToken,
-				}),
-				{ authProvider: "email", identifierHint: email },
-			);
+			const res = await callMethod("sign_in_with_email", {
+				email,
+				password,
+				captchaToken,
+			});
+			if (txId !== undefined && isAuthTransactionCancelled(txId)) {
+				return null;
+			}
+			await finishSignIn(res, {
+				authProvider: "email",
+				identifierHint: email,
+				transactionId: txId,
+			});
 			return null;
 		} catch (error) {
+			if (txId !== undefined && isAuthTransactionCancelled(txId)) {
+				return null;
+			}
 			const refusal = refusalOf(error);
 			reportSignInFailure({ error, onFailure: () => refusal !== null });
 			if (refusal === null || captchaToken === undefined) return refusal;
@@ -210,8 +263,10 @@
 		}
 	}
 
-	async function trySignInWithCaptcha(refusal: Refusal) {
+	async function trySignInWithCaptcha(refusal: Refusal, txId: number) {
+		if (isAuthTransactionCancelled(txId)) return;
 		if (refusal === "credentials" && !(await captchaAssigned())) {
+			if (isAuthTransactionCancelled(txId)) return;
 			toast.error(t("auth.signIn.errors.invalidCredentials"));
 			return;
 		}
@@ -219,8 +274,10 @@
 			const captchaToken = await callMethod("mint_recaptcha_token", {
 				action: "login",
 			});
-			await trySignIn(captchaToken);
+			if (isAuthTransactionCancelled(txId)) return;
+			await trySignIn(captchaToken, txId);
 		} catch (error) {
+			if (isAuthTransactionCancelled(txId)) return;
 			reportCaptchaFailure(error);
 		}
 	}
@@ -266,19 +323,32 @@
 	}
 
 	function startGoogleSignIn() {
-		if (googleSignInMode() === "window") void goto("/auth/sign-in/google");
-		else void signInWith("google");
+		if (googleSignInMode() === "window") {
+			void goto(
+				isAddAccountMode
+					? "/auth/sign-in/google?addAccount=1"
+					: "/auth/sign-in/google",
+			);
+		} else {
+			void signInWith("google");
+		}
 	}
 
 	async function signInWith(provider: OauthProvider) {
-		if (submitting) return;
+		if (submitting || cancelling) return;
+		const txId = beginAuthTransaction("WAITING_FOR_EXTERNAL_AUTH");
+		currentTxId = txId;
 		submitting = provider;
 		const { method, label, failures } = oauthProviders[provider];
 		try {
-			await finishSignIn(await callMethod(method), {
+			const res = await callMethod(method);
+			if (isAuthTransactionCancelled(txId)) return;
+			await finishSignIn(res, {
 				authProvider: provider,
+				transactionId: txId,
 			});
 		} catch (error) {
+			if (isAuthTransactionCancelled(txId)) return;
 			reportSignInFailure({
 				error,
 				label: t("auth.signIn.errors.providerFailed", {
@@ -294,7 +364,13 @@
 				},
 			});
 		} finally {
-			submitting = false;
+			if (currentTxId === txId) {
+				currentTxId = null;
+				submitting = false;
+			}
+			if (!isAuthTransactionCancelled(txId)) {
+				finishAuthTransaction(txId, "ERROR");
+			}
 		}
 	}
 </script>
@@ -408,13 +484,13 @@
 				{/if}
 				{t("auth.signIn.withApple")}
 			</Button>
-			{#if isAddAccountMode}
+			{#if showCancelAction}
 				<Button
 					type="button"
 					variant="ghost"
 					class="w-full"
-					disabled={submitting !== false || accountsStore.switching}
-					onclick={() => void cancelAddAccount()}
+					disabled={cancelling || accountsStore.switching}
+					onclick={() => void cancelSignInOrAddAccount()}
 				>
 					{t("settings.accounts.cancel")}
 				</Button>

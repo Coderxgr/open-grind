@@ -1,4 +1,6 @@
 <script lang="ts">
+	import CaretDownIcon from "phosphor-svelte/lib/CaretDownIcon";
+	import CheckCircleIcon from "phosphor-svelte/lib/CheckCircleIcon";
 	import FolderOpenIcon from "phosphor-svelte/lib/FolderOpenIcon";
 	import ImageIcon from "phosphor-svelte/lib/ImageIcon";
 	import NavigationArrowIcon from "phosphor-svelte/lib/NavigationArrowIcon";
@@ -11,7 +13,10 @@
 	import MediaSheetBody from "#lib/components/media-sheet/MediaSheetBody.svelte";
 	import MediaSheetTab from "#lib/components/media-sheet/MediaSheetTab.svelte";
 	import MediaSheetTabBar from "#lib/components/media-sheet/MediaSheetTabBar.svelte";
+	import { Button } from "#lib/components/ui/button/index.ts";
 	import * as Drawer from "#lib/components/ui/drawer/index.ts";
+	import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+	import { Spinner } from "#lib/components/ui/spinner/index.ts";
 	import * as Tabs from "#lib/components/ui/tabs/index.ts";
 	import { Toggle } from "#lib/components/ui/toggle/index.ts";
 	import { formatNumber } from "#lib/i18n/format.ts";
@@ -29,7 +34,7 @@
 		type TabSelection,
 	} from "./tabs";
 
-	const FULLSIZE_TABS: Tab[] = ["media", "albums"];
+	const FULLSIZE_TABS: Tab[] = ["media"];
 	const EXPIRING_PHOTO_SECONDS = 10;
 
 	let {
@@ -44,14 +49,29 @@
 	let tabs = $state<Partial<Record<Tab, SelectionTab | null>>>({});
 	let selections = $state<Partial<Record<Tab, TabSelection>>>({});
 	let expiring = $state(false);
+	let expiryOpen = $state(false);
 	let locationPin: Coordinates | undefined = $state();
 
 	const selection = $derived(selections[selectedTab]);
 	const isFullsizeTab = $derived(FULLSIZE_TABS.includes(selectedTab));
+	const albumExpiry = $derived(
+		selectedTab === "albums"
+			? (tabs.albums?.expiryControl?.() ?? null)
+			: null,
+	);
+	const albumsBusy = $derived(tabs.albums?.busy?.() ?? false);
+	const albumActionLabel = $derived(
+		tabs.albums?.actionLabel?.() ??
+			t("chat.composer.attachments.actions.shareAlbum"),
+	);
 
 	function submitSelection() {
 		tabs[selectedTab]?.submitSelection();
 	}
+
+	$effect(() => {
+		if (albumExpiry === null) expiryOpen = false;
+	});
 
 	$effect.pre(() => {
 		if (open) {
@@ -61,6 +81,7 @@
 		}
 		selections = {};
 		expiring = false;
+		expiryOpen = false;
 	});
 </script>
 
@@ -89,14 +110,88 @@
 			<Tabs.Content
 				value="albums"
 				tabindex={-1}
-				class="flex-1 flex-col data-[state=active]:flex"
+				class="flex flex-col gap-3 pb-[calc(0.5rem+var(--control-growth,0px))] data-[state=active]:flex"
 			>
-				<ComposerAlbumsTab
-					bind:this={tabs.albums}
-					onSelectionChange={(albumSelection) =>
-						(selections.albums = albumSelection)}
-					onClose={() => (open = false)}
-				/>
+				{#if selectedTab === "albums"}
+					<ComposerAlbumsTab
+						bind:this={tabs.albums}
+						onSelectionChange={(albumSelection) =>
+							(selections.albums = albumSelection)}
+						onClose={() => (open = false)}
+					/>
+					<div class="flex flex-col items-center gap-2.5 pt-0.5">
+						{#if albumExpiry !== null}
+							<DropdownMenu.Root bind:open={expiryOpen}>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<button
+											{...props}
+											type="button"
+											data-slot="album-expiry-trigger"
+											aria-label={t(
+												"chat.composer.attachments.albums.a11y.expiryTrigger",
+												{ duration: albumExpiry.label },
+											)}
+											class="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-base font-semibold text-foreground transition-colors hover:bg-muted/60"
+										>
+											<CheckCircleIcon
+												weight="regular"
+												class="size-5 text-primary"
+											/>
+											<span>{albumExpiry.label}</span>
+											<CaretDownIcon
+												weight="bold"
+												class="size-3.5"
+											/>
+										</button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content
+									class="w-56"
+									align="center"
+									side="top"
+									sideOffset={8}
+								>
+									<DropdownMenu.Label>
+										{albumExpiry.title}
+									</DropdownMenu.Label>
+									{#each albumExpiry.options as option (option.value)}
+										<DropdownMenu.Item
+											class="min-h-11 gap-2.5"
+											onSelect={() =>
+												albumExpiry.select(option.value)}
+										>
+											{#if option.value === albumExpiry.selected}
+												<CheckCircleIcon
+													weight="fill"
+													class="size-5 text-primary"
+												/>
+											{:else}
+												<span class="size-5 shrink-0"></span>
+											{/if}
+											<span>{option.label}</span>
+										</DropdownMenu.Item>
+									{/each}
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/if}
+						<Button
+							type="button"
+							size="lg"
+							data-slot="album-share-submit"
+							class="min-h-12 w-full rounded-full text-base font-semibold shadow-sm"
+							disabled={(selections.albums?.count ?? 0) === 0 ||
+								albumsBusy}
+							aria-busy={albumsBusy}
+							onclick={submitSelection}
+						>
+							{#if albumsBusy}
+								<Spinner aria-hidden="true" />
+							{/if}
+							{albumActionLabel}
+						</Button>
+					</div>
+				{/if}
 			</Tabs.Content>
 			<Tabs.Content value="location" tabindex={-1}>
 				{#if selectedTab === "location"}
@@ -112,47 +207,49 @@
 			</Tabs.Content>
 		</MediaSheetBody>
 
-		<MediaSheetActions
-			aboveTabBar
-			label={selection === undefined
-				? ""
-				: t(selectionActionKeys[selection.action])}
-			count={selection?.count ?? 0}
-			showCount={selectedTab !== "location"}
-			onSubmit={submitSelection}
-		>
-			{#snippet leading()}
-				{#if selectedTab === "media"}
-					<Toggle
-						aria-label={t(
-							"chat.composer.attachments.expiring.a11y.toggle",
-							{ count: EXPIRING_PHOTO_SECONDS },
-						)}
-						size="lg"
-						class={{
-							"bg-muted hover:bg-muted/80": !expiring,
-							"bg-popover-foreground! text-popover hover:bg-popover-foreground/80! hover:text-popover":
-								expiring,
-						}}
-						variant="default"
-						bind:pressed={expiring}
-					>
-						<TimerIcon
-							weight={expiring ? "fill" : "regular"}
-							class="size-5"
-						/>
-						{#if expiring}
-							{formatNumber({
-								value: EXPIRING_PHOTO_SECONDS,
-								preset: "durationSeconds",
-							})}
-						{:else}
-							{t("chat.composer.attachments.expiring.off")}
-						{/if}
-					</Toggle>
-				{/if}
-			{/snippet}
-		</MediaSheetActions>
+		{#if selectedTab !== "albums"}
+			<MediaSheetActions
+				aboveTabBar
+				label={selection === undefined
+					? ""
+					: t(selectionActionKeys[selection.action])}
+				count={selection?.count ?? 0}
+				showCount={selectedTab !== "location"}
+				onSubmit={submitSelection}
+			>
+				{#snippet leading()}
+					{#if selectedTab === "media"}
+						<Toggle
+							aria-label={t(
+								"chat.composer.attachments.expiring.a11y.toggle",
+								{ count: EXPIRING_PHOTO_SECONDS },
+							)}
+							size="lg"
+							class={{
+								"bg-muted hover:bg-muted/80": !expiring,
+								"bg-popover-foreground! text-popover hover:bg-popover-foreground/80! hover:text-popover":
+									expiring,
+							}}
+							variant="default"
+							bind:pressed={expiring}
+						>
+							<TimerIcon
+								weight={expiring ? "fill" : "regular"}
+								class="size-5"
+							/>
+							{#if expiring}
+								{formatNumber({
+									value: EXPIRING_PHOTO_SECONDS,
+									preset: "durationSeconds",
+								})}
+							{:else}
+								{t("chat.composer.attachments.expiring.off")}
+							{/if}
+						</Toggle>
+					{/if}
+				{/snippet}
+			</MediaSheetActions>
+		{/if}
 
 		<MediaSheetTabBar>
 			<MediaSheetTab value="media">

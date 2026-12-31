@@ -89,6 +89,12 @@ export function formatSpeedCompact(
 	return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
 }
 
+export function formatSpeedPreset(bps: number, unlimitedLabel: string): string {
+	if (bps <= 0) return unlimitedLabel;
+	if (bps < 1024 * 1024) return `${Math.round(bps / 1024)} KiB/s`;
+	return `${Math.round(bps / (1024 * 1024))} MiB/s`;
+}
+
 export function formatEtaCompact(
 	seconds: number | null | undefined,
 ): string | null {

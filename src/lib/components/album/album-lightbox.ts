@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
 import {
 	accountEpoch,
@@ -156,6 +157,72 @@ export function albumPhotoRenewal({
 	};
 }
 
+function validDimension(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) && value > 0
+		? value
+		: undefined;
+}
+
+export function createAlbumSlideSizer({
+	slides,
+	items,
+	signal,
+	measure = measureImage,
+}: {
+	slides: AlbumSlide[];
+	items: LightboxItem[];
+	signal: AbortSignal;
+	measure?: (url: string) => Promise<MediaDimensions>;
+}) {
+	const inflight = new Map<number, Promise<MediaDimensions | null>>();
+	const resolved = new Map<number, MediaDimensions>();
+
+	function ensureSize(index: number): Promise<MediaDimensions | null> {
+		if (signal.aborted || index < 0 || index >= slides.length) {
+			return Promise.resolve(null);
+		}
+		const slide = slides[index];
+		const item = items[index];
+		if (!slide || !item || isVideoContent(slide.contentType)) {
+			return Promise.resolve(null);
+		}
+		const width = validDimension(item.width);
+		const height = validDimension(item.height);
+		if (width !== undefined && height !== undefined) {
+			return Promise.resolve({ width, height });
+		}
+		const cached = resolved.get(slide.contentId);
+		if (cached) {
+			item.width = cached.width;
+			item.height = cached.height;
+			return Promise.resolve(cached);
+		}
+		const existing = inflight.get(slide.contentId);
+		if (existing) return existing;
+		const promise = measure(item.src)
+			.then((dims) => {
+				const w = validDimension(dims?.width);
+				const h = validDimension(dims?.height);
+				if (signal.aborted || w === undefined || h === undefined) {
+					return null;
+				}
+				const safeDims = { width: w, height: h };
+				resolved.set(slide.contentId, safeDims);
+				item.width = w;
+				item.height = h;
+				return safeDims;
+			})
+			.catch(() => null)
+			.finally(() => {
+				inflight.delete(slide.contentId);
+			});
+		inflight.set(slide.contentId, promise);
+		return promise;
+	}
+
+	return { ensureSize, resolved };
+}
+
 export function openAlbumLightbox({
 	albumId,
 	albumContentId,
@@ -186,10 +253,39 @@ export function openAlbumLightbox({
 		return Promise.reject(
 			new Error("This album item is no longer available."),
 		);
-	const normalizedSlides = slides.map((slide) => {
-		const raw = slide.sourceUrl ?? extractSourceHttpsUrl(slide.url)?.url;
-		return raw ? { ...slide, sourceUrl: raw } : slide;
+	const seenContentIds = new Set<number>();
+	const dedupedSlides = slides.filter((slide) => {
+		if (seenContentIds.has(slide.contentId)) return false;
+		seenContentIds.add(slide.contentId);
+		return true;
 	});
+	const normalizedSlides = dedupedSlides.map((slide) => {
+		const raw = slide.sourceUrl ?? extractSourceHttpsUrl(slide.url)?.url;
+		const width = validDimension(slide.width);
+		const height = validDimension(slide.height);
+		return {
+			...slide,
+			width,
+			height,
+			...(raw ? { sourceUrl: raw } : {}),
+		};
+	});
+	if (normalizedSlides.length === 0) {
+		return Promise.reject(
+			new Error("This album item is no longer available."),
+		);
+	}
+	const safeIndex =
+		albumContentId === undefined
+			? Math.min(Math.max(0, index), normalizedSlides.length - 1)
+			: normalizedSlides.findIndex(
+					(slide) => slide.contentId === albumContentId,
+				);
+	if (safeIndex < 0) {
+		return Promise.reject(
+			new Error("This album item is no longer available."),
+		);
+	}
 	const items = normalizedSlides.map((slide) => ({
 		src: slide.url,
 		width: slide.width,
@@ -200,12 +296,69 @@ export function openAlbumLightbox({
 		slides: normalizedSlides,
 		items,
 	});
+	const capturedEpoch = accountEpoch();
+	const isActiveViewer = (pswp: PhotoSwipeLightbox["pswp"]) =>
+		Boolean(
+			pswp &&
+				!signal.aborted &&
+				!pswp.isDestroying &&
+				pswp.opener?.isOpen &&
+				isAccountEpochCurrent(capturedEpoch),
+		);
+	const enqueueRemainingFeedback = async () => {
+		if (!isAccountEpochCurrent(capturedEpoch)) {
+			return { message: t("media.lightbox.downloadUnavailable") };
+		}
+		const profileId = await signedInProfileId();
+		if (profileId === null || !isAccountEpochCurrent(capturedEpoch)) {
+			return {
+				message: t("media.lightbox.downloadUnavailable"),
+			};
+		}
+		const res = await albumDownloadsStore.enqueueRemaining({
+			profileId: String(profileId),
+			albumId,
+			slides: normalizedSlides,
+			albumViewable: effectiveViewable,
+			ourAlbum,
+		});
+		if (res.skipped > 0 && res.failed > 0) {
+			return {
+				message: t("media.lightbox.downloadBatchFull", {
+					queued: String(res.queued),
+					skipped: String(res.skipped),
+					failed: String(res.failed),
+				}),
+			};
+		}
+		if (res.failed > 0 && res.queued > 0) {
+			return {
+				message: t("media.lightbox.downloadBatchPartial", {
+					queued: String(res.queued),
+					failed: String(res.failed),
+				}),
+			};
+		}
+		if (res.queued > 0) {
+			return {
+				message: t("media.lightbox.downloadBatchQueued", {
+					count: res.queued,
+				}),
+			};
+		}
+		if (res.skipped > 0) {
+			return {
+				message: t("media.lightbox.downloadAlreadyQueued"),
+			};
+		}
+		return { message: t("media.lightbox.downloadUnavailable") };
+	};
 	const reacted = new Set<number>();
 	return openLightbox({
 		items,
-		index,
-		videoAt: (index) => {
-			const slide = normalizedSlides[index];
+		index: safeIndex,
+		videoAt: (slideIndex) => {
+			const slide = normalizedSlides[slideIndex];
 			if (
 				slide === undefined ||
 				!isVideoContent(slide.contentType) ||
@@ -225,6 +378,14 @@ export function openAlbumLightbox({
 						ourAlbum,
 					}).eligible;
 				},
+				canDownloadAll: () =>
+					albumDownloadsStore.countRemainingEligible({
+						albumId,
+						slides: normalizedSlides,
+						albumViewable: effectiveViewable,
+						ourAlbum,
+					}) > 0,
+				onDownloadAll: enqueueRemainingFeedback,
 				onDownload: async (pswp) => {
 					const slide = normalizedSlides[pswp.currIndex];
 					if (!slide) return null;
@@ -264,74 +425,30 @@ export function openAlbumLightbox({
 					}
 					return { message: t("media.lightbox.downloadUnavailable") };
 				},
-				onSaveMore: async () => {
-					const profileId = await signedInProfileId();
-					if (profileId === null) {
-						return {
-							message: t("media.lightbox.downloadUnavailable"),
-						};
-					}
-					const res = await albumDownloadsStore.enqueueRemaining({
-						profileId: String(profileId),
-						albumId,
-						slides: normalizedSlides,
-						albumViewable: effectiveViewable,
-						ourAlbum,
-					});
-					if (res.skipped > 0 && res.failed > 0) {
-						return {
-							message: t("media.lightbox.downloadBatchFull", {
-								queued: String(res.queued),
-								skipped: String(res.skipped),
-								failed: String(res.failed),
-							}),
-						};
-					}
-					if (res.failed > 0 && res.queued > 0) {
-						return {
-							message: t("media.lightbox.downloadBatchPartial", {
-								queued: String(res.queued),
-								failed: String(res.failed),
-							}),
-						};
-					}
-					if (res.queued > 0) {
-						return {
-							message: t("media.lightbox.downloadBatchQueued", {
-								count: res.queued,
-							}),
-						};
-					}
-					if (res.skipped > 0) {
-						return {
-							message: t("media.lightbox.downloadAlreadyQueued"),
-						};
-					}
-					return { message: t("media.lightbox.downloadUnavailable") };
-				},
+				onSaveMore: enqueueRemainingFeedback,
 			});
 			if (onreply || onreact)
 				applyPhotoSwipeReply(lightbox, {
 					label: "media.lightbox.reply.a11y.albumItem",
 					signal,
 					canReply: (pswp) => {
-						const slide = slides[pswp.currIndex];
+						const slide = dedupedSlides[pswp.currIndex];
 						return !!slide && !hasNoPlaysLeft(slide);
 					},
 					onreply: onreply
 						? ({ text, pswp }) => {
-								const slide = slides[pswp.currIndex];
+								const slide = dedupedSlides[pswp.currIndex];
 								if (!slide) return;
 								return () => onreply({ slide, text });
 							}
 						: undefined,
 					hasReacted: (pswp) => {
-						const slide = slides[pswp.currIndex];
+						const slide = dedupedSlides[pswp.currIndex];
 						return !!slide && reacted.has(slide.contentId);
 					},
 					onreact: onreact
 						? (pswp) => {
-								const slide = slides[pswp.currIndex];
+								const slide = dedupedSlides[pswp.currIndex];
 								if (!slide || reacted.has(slide.contentId))
 									return;
 								onreact(slide);
@@ -342,13 +459,17 @@ export function openAlbumLightbox({
 			lightbox.on("loadError", ({ content }) => {
 				void renew({
 					index: content.index,
-					refresh: () =>
-						lightbox.pswp?.refreshSlideContent(content.index),
+					refresh: () => {
+						const pswp = lightbox.pswp;
+						if (isActiveViewer(pswp)) {
+							pswp!.refreshSlideContent(content.index);
+						}
+					},
 				});
 			});
 			applyPhotoSwipeComponent(lightbox, {
-				slideAt: (index) => {
-					const slide = slides[index];
+				slideAt: (slideIndex) => {
+					const slide = normalizedSlides[slideIndex];
 					return slide !== undefined && hasNoPlaysLeft(slide)
 						? slide
 						: null;

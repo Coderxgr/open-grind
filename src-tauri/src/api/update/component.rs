@@ -42,7 +42,7 @@ impl Component {
 pub static APP: Component = Component {
 	key: APP_KEY,
 	index_path:
-		"api/v1/repos/open-grind/open-grind/releases?limit=3&draft=false",
+		"api/v1/repos/Coderx/open-grind/releases?limit=3&draft=false",
 	asset_stem: "open-grind",
 	asset_suffix: install::release_asset_suffix,
 	target: Target::ThisApp,

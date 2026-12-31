@@ -270,7 +270,12 @@
 			"actions": {
 				"send": "Envoyer",
 				"share": "Partager",
+				"shareAlbum": "Partager l’album",
+				"shareAlbumsCount_one": "Partager {{count}} album",
+				"shareAlbumsCount_many": "Partager {{count}} albums",
+				"shareAlbumsCount_other": "Partager {{count}} albums",
 				"unshare": "Ne plus partager",
+				"stopSharing": "Arrêter le partage",
 				"sendLocation": "Envoyer la position"
 			},
 			"media": {
@@ -287,6 +292,20 @@
 				"empty": {
 					"title": "Aucun album pour l’instant",
 					"description": "Les albums que vous créez apparaissent ici, prêts à être partagés."
+				},
+				"processing": "Traitement",
+				"shareFailed": "Impossible de partager l’album",
+				"unshareFailed": "Impossible de retirer le partage",
+				"expiry": {
+					"title": "Partager l’album pendant…",
+					"oneDay": "Pendant 24 heures",
+					"oneHour": "Pendant 1 heure",
+					"tenMinutes": "Pendant 10 minutes",
+					"once": "Vue unique",
+					"indefinite": "Indéfiniment"
+				},
+				"a11y": {
+					"expiryTrigger": "Durée de partage : {{duration}}"
 				}
 			},
 			"location": {
@@ -399,6 +418,89 @@
 			"errors": {
 				"saveFailed": "Impossible d’activer GIPHY"
 			}
+		}
+	},
+	"inboxViews": {
+		"messages": "Messages",
+		"albums": "Albums"
+	},
+	"receivedMedia": {
+		"title": "Médias reçus",
+		"open": "Médias reçus",
+		"close": "Fermer",
+		"refresh": "Actualiser",
+		"select": "Sélectionner",
+		"done": "Terminé",
+		"selectAllEligible": "Tout sélectionner",
+		"clearSelection": "Effacer",
+		"downloadSelected": "Télécharger la sélection",
+		"downloadAll": "Tout télécharger",
+		"loadMore": "Charger plus de messages",
+		"loading": "Chargement des médias…",
+		"refreshing": "Actualisation…",
+		"tabs": {
+			"photos": "Photos",
+			"videos": "Vidéos",
+			"albums": "Albums"
+		},
+		"sort": {
+			"newest": "Plus récents",
+			"oldest": "Plus anciens"
+		},
+		"counts": {
+			"selected_one": "{{count}} sélectionné",
+			"selected_many": "{{count}} sélectionnés",
+			"selected_other": "{{count}} sélectionnés",
+			"loaded_one": "{{count}} chargé",
+			"loaded_many": "{{count}} chargés",
+			"loaded_other": "{{count}} chargés",
+			"loadedPartial_one": "{{count}}+ chargé",
+			"loadedPartial_many": "{{count}}+ chargés",
+			"loadedPartial_other": "{{count}}+ chargés",
+			"items_one": "{{count}} élément",
+			"items_many": "{{count}} éléments",
+			"items_other": "{{count}} éléments"
+		},
+		"badges": {
+			"fallback": "Depuis les messages chargés",
+			"unavailable": "Indisponible",
+			"video": "Vidéo",
+			"looping": "En boucle",
+			"sizeUnknown": "Taille inconnue"
+		},
+		"empty": {
+			"photosTitle": "Aucune photo reçue",
+			"photosDescription": "Les photos ordinaires autorisées de cette conversation apparaîtront ici.",
+			"videosTitle": "Aucune vidéo reçue",
+			"videosDescription": "Les vidéos non éphémères de cette conversation apparaîtront ici.",
+			"albumsTitle": "Aucun album partagé",
+			"albumsDescription": "Les albums actuellement partagés par ce profil apparaîtront ici."
+		},
+		"errors": {
+			"loadFailed": "Impossible de charger les médias. Veuillez réessayer.",
+			"authFailed": "L’accès aux médias de cette conversation n’est plus autorisé.",
+			"unavailable": "Cette conversation n’est plus disponible.",
+			"retry": "Réessayer"
+		},
+		"confirm": {
+			"title": "Confirmer le téléchargement",
+			"description": "Vérifiez les éléments autorisés avant de les ajouter au gestionnaire.",
+			"category": "Catégorie",
+			"eligible": "Éléments autorisés",
+			"duplicates": "Doublons ignorés",
+			"unknownSizes": "Éléments de taille inconnue",
+			"destination": "Enregistré dans votre dossier de téléchargement Open Grind configuré.",
+			"partialWarning": "Seuls les éléments actuellement chargés sont inclus. Chargez plus de messages pour l’historique plus ancien.",
+			"albumWarning": "Chaque album partagé est revérifié avant l’ajout de ses éléments autorisés.",
+			"confirm": "Ajouter à la file",
+			"cancel": "Annuler"
+		},
+		"results": {
+			"queued_one": "{{count}} élément ajouté au gestionnaire",
+			"queued_many": "{{count}} éléments ajoutés au gestionnaire",
+			"queued_other": "{{count}} éléments ajoutés au gestionnaire",
+			"summary": "{{queued}} ajoutés · {{skipped}} ignorés · {{restricted}} indisponibles · {{failed}} échecs",
+			"noneQueued": "Aucun nouvel élément autorisé ajouté"
 		}
 	}
 }

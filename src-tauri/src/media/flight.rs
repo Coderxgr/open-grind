@@ -20,6 +20,11 @@ impl Flights {
 		self.0.lock().await.clear();
 	}
 
+	pub async fn clear_scope(&self, scope: &str) {
+		let mut flights = self.0.lock().await;
+		flights.retain(|key, _| !key.starts_with(scope));
+	}
+
 	#[cfg(test)]
 	pub async fn is_empty(&self) -> bool {
 		self.0.lock().await.is_empty()

@@ -58,6 +58,8 @@
 		},
 	]);
 
+	const SHOW_DEVELOPER_SETTINGS = import.meta.env.DEV;
+
 	const LINK_KEYS = [
 		"profile",
 		"albums",
@@ -67,7 +69,7 @@
 		"appearance",
 		"security",
 		"advanced",
-		"developer",
+		...(SHOW_DEVELOPER_SETTINGS ? ["developer"] : []),
 		"signOut",
 	];
 
@@ -137,25 +139,27 @@
 					</div>
 				</section>
 
-				<section class="flex flex-col gap-1.5">
-					<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-						{t("settings.me.sections.developerMode")}
-					</h2>
-					<a
-						href="/settings/app/developer"
-						{@attach links.item("developer")}
-						class="flex min-h-13 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-foreground transition-colors hover:bg-muted/60 active:bg-muted"
-					>
-						<WrenchIcon
-							weight="fill"
-							class="size-5 shrink-0 text-muted-foreground"
-						/>
-						<span class="min-w-0 flex-1 truncate text-sm font-medium">
-							{t("settings.me.rows.developerSettings")}
-						</span>
-						<CaretRightIcon class="size-4 shrink-0 text-muted-foreground" />
-					</a>
-				</section>
+				{#if SHOW_DEVELOPER_SETTINGS}
+					<section class="flex flex-col gap-1.5">
+						<h2 class="px-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+							{t("settings.me.sections.developerMode")}
+						</h2>
+						<a
+							href="/settings/app/developer"
+							{@attach links.item("developer")}
+							class="flex min-h-13 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-foreground transition-colors hover:bg-muted/60 active:bg-muted"
+						>
+							<WrenchIcon
+								weight="fill"
+								class="size-5 shrink-0 text-muted-foreground"
+							/>
+							<span class="min-w-0 flex-1 truncate text-sm font-medium">
+								{t("settings.me.rows.developerSettings")}
+							</span>
+							<CaretRightIcon class="size-4 shrink-0 text-muted-foreground" />
+						</a>
+					</section>
+				{/if}
 
 				<div class="pt-1 pb-6">
 					<SignOutButton {@attach links.item("signOut")} />

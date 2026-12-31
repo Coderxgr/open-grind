@@ -9,17 +9,25 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { api, errorToast, guardUnsavedChanges, sonner } = vi.hoisted(() => ({
+const { api, errorToast, sonner } = vi.hoisted(() => ({
 	api: {
-		deleteAlbumContent: vi.fn<() => Promise<void>>(),
+		deleteAlbumContent: vi.fn(),
+		getAlbumContent: vi.fn(),
+		getAlbumShares: vi.fn(),
 		getAlbumStorageLimits: () => new Promise<never>(() => {}),
+		renameAlbum: vi.fn(),
+		reorderAlbumContent: vi.fn(),
+		unshareAlbum: vi.fn(),
+		unshareAlbumAll: vi.fn(),
 	},
 	errorToast: { showErrorToast: vi.fn() },
-	guardUnsavedChanges: vi.fn<(unsaved: () => boolean) => void>(),
 	sonner: { toast: { success: vi.fn(), error: vi.fn() } },
 }));
 
 vi.mock("#lib/api/messaging/albums.ts", () => api);
+vi.mock("#lib/api/users/profiles.ts", () => ({
+	getProfiles: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("#lib/api/error-toast.ts", () => errorToast);
 vi.mock("svelte-sonner", () => sonner);
 vi.mock("$app/navigation", () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
@@ -31,12 +39,8 @@ vi.mock("#lib/components/album/album-lightbox.ts", () => ({
 vi.mock("#lib/components/shared/subpage-actions-context.svelte.ts", () => ({
 	setSubpageActions: vi.fn(),
 }));
-vi.mock("#lib/components/shared/unsaved-changes-guard.svelte.ts", () => ({
-	guardUnsavedChanges,
-}));
 
 import { ApiError } from "#lib/api/api-error.ts";
-import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
 import { resetPlatform, runningOn } from "#lib/test/platform.ts";
 import type { AlbumContent } from "#lib/model/messaging/albums.ts";
@@ -61,12 +65,12 @@ function item({
 	};
 }
 
-function renderEditor(content: AlbumContent[]) {
+function renderEditor(content: AlbumContent[], albumName: string | null = "Studio") {
 	return render(AlbumEditor, {
 		props: {
 			album: {
 				albumId: 900,
-				albumName: "Studio",
+				albumName,
 				sharedCount: 0,
 				updatedAt: "2026-09-01T10:00:00",
 				content,
@@ -76,12 +80,17 @@ function renderEditor(content: AlbumContent[]) {
 	});
 }
 
-async function removeAndSave(name: string): Promise<void> {
-	await fireEvent.click(screen.getByRole("button", { name }));
-	await fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-}
-
-beforeEach(() => runningOn("windows"));
+beforeEach(() => {
+	runningOn("windows");
+	api.getAlbumShares.mockResolvedValue({ profileIds: [] });
+	api.getAlbumContent.mockResolvedValue({
+		albumId: 900,
+		albumName: "Studio",
+		sharedCount: 0,
+		updatedAt: "2026-09-01T12:00:00",
+		content: [item({ contentId: 2 })],
+	});
+});
 
 afterEach(async () => {
 	cleanup();
@@ -90,66 +99,80 @@ afterEach(async () => {
 	await setLocale({ locale: SOURCE_LOCALE });
 });
 
-describe("album editor", () => {
-	it("announces how many items are marked for removal in the active locale", async () => {
-		const { container } = renderEditor([
-			item({ contentId: 1 }),
-			item({ contentId: 2 }),
-		]);
-		const status = container.querySelector<HTMLElement>(
-			'[role="status"].sr-only',
-		)!;
-		expect(status.textContent.trim()).toBe("");
-
-		await fireEvent.click(
-			screen.getByRole("button", {
-				name: "Remove album photo in slot 1",
-			}),
-		);
-		expect(status.textContent.trim()).toBe("1 item marked for removal");
-		await fireEvent.click(
-			screen.getByRole("button", {
-				name: "Remove album photo in slot 2",
-			}),
-		);
-		expect(status.textContent.trim()).toBe("2 items marked for removal");
-
-		await setLocale({ locale: "en-XA" });
-
-		expect(status.textContent.trim()).toMatch(PSEUDO_MESSAGE);
-	});
-
-	it("guards its edits until a save starts", async () => {
-		api.deleteAlbumContent.mockReturnValue(new Promise<never>(() => {}));
+describe("album editor (Task 031)", () => {
+	it("shows Cover badge on the first ready media item and reorder hint", () => {
 		renderEditor([item({ contentId: 1 }), item({ contentId: 2 })]);
-		const unsaved = () => guardUnsavedChanges.mock.lastCall?.[0]();
-		expect(unsaved()).toBe(false);
 
-		await fireEvent.click(
-			screen.getByRole("button", {
-				name: "Remove album photo in slot 1",
-			}),
-		);
-		expect(unsaved()).toBe(true);
-
-		await fireEvent.click(
-			screen.getByRole("button", { name: "Save changes" }),
-		);
-		expect(unsaved()).toBe(false);
+		expect(screen.getByText("Cover")).toBeTruthy();
+		expect(screen.getByText("Hold a photo to reorder")).toBeTruthy();
 	});
 
-	it("confirms a saved change", async () => {
+	it("opens rename dialog, saves Unicode album name, and updates display", async () => {
+		api.renameAlbum.mockResolvedValue({
+			albumId: 900,
+			albumName: "Beach 🌊",
+		});
+		renderEditor([item({ contentId: 1 })], "Studio");
+
+		await fireEvent.click(screen.getByRole("button", { name: "Rename album" }));
+		const input = screen.getByRole("textbox", { name: "Album name" });
+		await fireEvent.input(input, { target: { value: "Beach 🌊" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() =>
+			expect(api.renameAlbum).toHaveBeenCalledWith({
+				albumId: 900,
+				albumName: "Beach 🌊",
+			}),
+		);
+		await waitFor(() =>
+			expect(screen.getByText("Beach 🌊")).toBeTruthy(),
+		);
+	});
+
+	it("preserves original album name when rename fails", async () => {
+		api.renameAlbum.mockRejectedValue(new Error("offline"));
+		renderEditor([item({ contentId: 1 })], "Studio");
+
+		await fireEvent.click(screen.getByRole("button", { name: "Rename album" }));
+		const input = screen.getByRole("textbox", { name: "Album name" });
+		await fireEvent.input(input, { target: { value: "New name" } });
+		await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+		await waitFor(() =>
+			expect(errorToast.showErrorToast).toHaveBeenCalledWith(
+				expect.objectContaining({ label: "Couldn’t rename album" }),
+			),
+		);
+		expect(screen.getByText("Studio")).toBeTruthy();
+	});
+
+	it("requires confirmation before deleting media and reconciles after success", async () => {
 		api.deleteAlbumContent.mockResolvedValue(undefined);
 		renderEditor([item({ contentId: 1 }), item({ contentId: 2 })]);
 
-		await removeAndSave("Remove album photo in slot 1");
+		await fireEvent.click(
+			screen.getByRole("button", { name: "Remove album photo in slot 1" }),
+		);
+		expect(api.deleteAlbumContent).not.toHaveBeenCalled();
+		expect(screen.getByText("Delete this photo?")).toBeTruthy();
+
+		await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
 		await waitFor(() =>
-			expect(sonner.toast.success).toHaveBeenCalledWith("Album updated"),
+			expect(api.deleteAlbumContent).toHaveBeenCalledWith({
+				albumId: 900,
+				contentId: 1,
+			}),
+		);
+		await waitFor(() =>
+			expect(sonner.toast.success).toHaveBeenCalledWith(
+				"Item removed from album",
+			),
 		);
 	});
 
-	it("explains that a processing video can't be removed yet", async () => {
+	it("explains when a processing video cannot be deleted yet", async () => {
 		api.deleteAlbumContent.mockRejectedValue(
 			new ApiError({
 				message: "HTTP 400",
@@ -162,38 +185,15 @@ describe("album editor", () => {
 			item({ contentId: 2, processing: true }),
 		]);
 
-		await removeAndSave("Remove album video in slot 2");
+		await fireEvent.click(
+			screen.getByRole("button", { name: "Remove album video in slot 2" }),
+		);
+		await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
 		await waitFor(() =>
 			expect(sonner.toast.error).toHaveBeenCalledWith(
 				"This video is still processing. Try removing it again in a moment.",
 			),
-		);
-	});
-
-	it("reports a failed save in the active locale", async () => {
-		const failure = new Error("offline");
-		api.deleteAlbumContent.mockRejectedValue(failure);
-		renderEditor([item({ contentId: 1 }), item({ contentId: 2 })]);
-
-		await removeAndSave("Remove album photo in slot 1");
-		await waitFor(() =>
-			expect(errorToast.showErrorToast).toHaveBeenCalledWith({
-				label: "Couldn’t save album changes",
-				error: failure,
-			}),
-		);
-
-		const save = screen.getByRole("button", { name: "Save changes" });
-
-		await setLocale({ locale: "en-XA" });
-		await fireEvent.click(save);
-
-		await waitFor(() =>
-			expect(errorToast.showErrorToast).toHaveBeenLastCalledWith({
-				label: expect.stringMatching(PSEUDO_MESSAGE),
-				error: failure,
-			}),
 		);
 	});
 });

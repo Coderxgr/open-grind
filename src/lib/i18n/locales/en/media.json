@@ -5,6 +5,7 @@
 		},
 		"zoom": "Zoom",
 		"download": "Download",
+		"downloadAll": "Download all",
 		"previous": "Previous",
 		"next": "Next",
 		"downloadQueued": "Queued in Download Manager",
@@ -126,6 +127,14 @@
 	},
 	"albums": {
 		"add": "Add album",
+		"myAlbums": {
+			"count_one": "{{count}} album",
+			"count_other": "{{count}} albums",
+			"usage": "{{used}}/{{max}} albums",
+			"capReached": "Album limit reached ({{used}}/{{max}})",
+			"createFailedPayment": "Upgrade required to create more albums.",
+			"createFailedForbidden": "You don’t have permission to create an album right now."
+		},
 		"new": {
 			"empty": {
 				"title": "Add a photo to start your album",
@@ -139,16 +148,29 @@
 		},
 		"editor": {
 			"header": {
+				"albumNameLabel": "Album name",
 				"sharedWith": "Shared with",
+				"sharedWithCount": "Shared with ({{total}})",
+				"sharedWithUnavailable": "Shared with (—)",
 				"updated": "Updated {{date}}",
+				"itemsAndUpdated": "{{items}} · updated {{date}}",
 				"mediaUsage": "{{photos}}/{{maxPhotos}} photos, {{videos}}/{{maxVideos}} videos",
+				"coverHint": "Cover uses the first ready item. Reorder to change it.",
 				"a11y": {
 					"preview": "Preview album"
 				}
 			},
 			"name": {
 				"label": "Album name",
-				"hint": "Only you see the album name"
+				"hint": "Only you see the album name",
+				"edit": "Rename album",
+				"dialogTitle": "Rename album",
+				"tooLong": "Album name must be 255 bytes or fewer.",
+				"save": "Save",
+				"cancel": "Cancel",
+				"errors": {
+					"renameFailed": "Couldn’t rename album"
+				}
 			},
 			"menu": {
 				"downloadAll": "Download all",
@@ -167,9 +189,26 @@
 				}
 			},
 			"content": {
+				"sectionPhotos": "Photos",
+				"sectionMedia": "Photos & videos",
+				"coverBadge": "Cover",
+				"holdPhotoToReorder": "Hold a photo to reorder",
+				"holdItemToReorder": "Hold an item to reorder",
 				"addMedia": "Add photos or videos",
 				"addToAlbum": "Add to album",
 				"dropToAdd": "Drop to add to album",
+				"deleted": "Item removed from album",
+				"deleteConfirm": {
+					"photoTitle": "Delete this photo?",
+					"videoTitle": "Delete this video?",
+					"description": "This removes the item from your album. Downloaded local copies are not deleted.",
+					"confirm": "Delete"
+				},
+				"errors": {
+					"deleteFailed": "Couldn’t delete item",
+					"reorderFailed": "Couldn’t reorder album media",
+					"reorderProcessing": "Couldn’t reorder while an item is still processing."
+				},
 				"empty": {
 					"title": "No Media Yet",
 					"description": "Photos and videos you add appear here."
@@ -199,12 +238,56 @@
 		},
 		"sharedWith": {
 			"title": "Shared With",
+			"sectionHeading": "Shared with ({{total}})",
+			"sectionHeadingPlain": "Shared with",
+			"unshare": "Unshare",
+			"unshareWith": "Unshare with {{name}}",
+			"unshareAll": "Unshare all",
+			"unshareSuccess": "Album unshared",
+			"unshareAllSuccess": "Album unshared with everyone",
+			"unshareAllPartial": "Removed {{succeeded}}, failed {{failed}}, remaining {{remaining}}",
+			"tryAgain": "Try again",
+			"unshareConfirm": {
+				"title": "Unshare with {{name}}?",
+				"description": "They will lose access to this album. The album and its media are kept."
+			},
+			"unshareAllConfirm": {
+				"title": "Unshare with everyone?",
+				"description_one": "{{count}} person will lose access to this album. The album and its media are kept.",
+				"description_other": "{{count}} people will lose access to this album. The album and its media are kept."
+			},
+			"errors": {
+				"loadFailed": "Couldn’t load shared users",
+				"loadMoreFailed": "Couldn’t load more shared users",
+				"unshareFailed": "Couldn’t unshare album"
+			},
 			"empty": {
 				"title": "Not shared yet",
 				"description": "People you share this album with appear here."
 			},
 			"a11y": {
 				"sharing": "Sharing"
+			}
+		},
+		"inbox": {
+			"myAlbums": "My albums",
+			"emptyTitle": "No shared albums",
+			"emptyDescription": "Albums people share with you show up here.",
+			"openAlbum": "Open {{name}}",
+			"openAlbumUnseen": "Open {{name}}, new content",
+			"lockedLabel": "Locked",
+			"expiredOrUnavailable": "Album is no longer available",
+			"removeAlbum": "Remove album",
+			"removed": "Album removed",
+			"removeConfirm": {
+				"title": "Remove this album?",
+				"description": "It leaves your shared albums and you lose access to it. The owner can share it with you again."
+			},
+			"errors": {
+				"removeFailed": "Couldn’t remove album",
+				"network": "Couldn’t reach the server. Check your connection and retry.",
+				"auth": "Your session isn’t authorized to view shared albums.",
+				"unavailable": "Shared albums are currently unavailable."
 			}
 		},
 		"uploads": {

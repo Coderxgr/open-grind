@@ -19,6 +19,7 @@ export async function measureImage(url: string): Promise<MediaDimensions> {
 			if (img.complete) {
 				if (img.naturalWidth > 0) resolve();
 				else fail();
+				return;
 			}
 			img.addEventListener("load", () => resolve(), { once: true });
 			img.addEventListener("error", fail, { once: true });

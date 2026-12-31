@@ -1,0 +1,11 @@
+[Unit]
+Description=Open Grind Daily Summary Timer (21:00 IST)
+
+[Timer]
+OnCalendar=*-*-* 21:00:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=30
+Unit=opengrind-sync-summary.service
+
+[Install]
+WantedBy=timers.target

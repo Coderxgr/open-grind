@@ -179,6 +179,35 @@ describe("ConversationsPagingTail", () => {
 		expect(skeletonCount(container)).toBe(6);
 	});
 
+	it("suppresses footer skeletons during Inbox refresh and post-refresh auto-rearm", async () => {
+		const paging = new SentinelPaging({
+			loadPage: () => new Promise(() => {}),
+			cursor: () => 2,
+		});
+		const first = render(ConversationsPagingTail, {
+			paging,
+			hasMore: true,
+			listEmpty: false,
+			filtered: false,
+			refreshing: true,
+			suppressAutoSkeleton: false,
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(skeletonCount(first.container)).toBe(0);
+		first.unmount();
+
+		const second = render(ConversationsPagingTail, {
+			paging,
+			hasMore: true,
+			listEmpty: false,
+			filtered: false,
+			refreshing: false,
+			suppressAutoSkeleton: true,
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(skeletonCount(second.container)).toBe(0);
+	});
+
 	it("announces loading and failure to screen readers", async () => {
 		const loadPage = vi
 			.fn<(page: number) => Promise<void>>()

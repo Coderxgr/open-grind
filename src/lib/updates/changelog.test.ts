@@ -3,11 +3,25 @@ import { describe, expect, it } from "vitest";
 import {
 	compareVersions,
 	deriveReleaseChannel,
+	extractCleanVersion,
+	extractInstalledGrindrVersion,
+	formatDisplayVersion,
 	loadLocalChangelog,
 	parseReleaseNotes,
 } from "./changelog.ts";
 
 describe("Developer Settings changelog & update helpers", () => {
+	it("separates Open Grind version from Grindr compatibility envelope", () => {
+		const raw = "OpenGrind/0.1.0-rc.3\ngrindr3/26.29.0.201849;201849";
+		expect(extractCleanVersion(raw)).toBe("0.1.0-rc.3");
+		expect(formatDisplayVersion(raw)).toBe("v0.1.0-rc.3");
+		expect(extractInstalledGrindrVersion(raw)).toBe("26.29.0.201849");
+		expect(extractCleanVersion("v0.1.0-rc.3")).toBe("0.1.0-rc.3");
+		expect(formatDisplayVersion("0.1.0-rc.3")).toBe("v0.1.0-rc.3");
+		expect(deriveReleaseChannel(raw)).toBe("prerelease");
+		expect(compareVersions("v0.1.0-rc.3", raw)).toBe(0);
+	});
+
 	it("compares semver-like release tags accurately", () => {
 		expect(compareVersions("v0.1.0-rc.2.1", "0.1.0-rc.3-dev")).toBeLessThan(
 			0,
@@ -27,9 +41,13 @@ describe("Developer Settings changelog & update helpers", () => {
 
 	it("loads valid structured local release metadata", () => {
 		const entries = loadLocalChangelog();
-		expect(entries.length).toBeGreaterThanOrEqual(1);
-		expect(entries[0]?.versionName).toBe("0.1.0-rc.3-dev");
-		expect(entries[0]?.channel).toBe("dev");
+		expect(entries.length).toBeGreaterThanOrEqual(3);
+		expect(entries[0]?.versionName).toBe("0.1.0-rc.4");
+		expect(entries[0]?.channel).toBe("prerelease");
+		expect(entries[1]?.versionName).toBe("0.1.0-rc.3");
+		expect(entries[1]?.channel).toBe("prerelease");
+		expect(entries[2]?.versionName).toBe("0.1.0-rc.3-dev");
+		expect(entries[2]?.channel).toBe("dev");
 	});
 
 	it("parses markdown release notes into What's New, Bug Fixes, and Improvements", () => {

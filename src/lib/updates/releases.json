@@ -1,5 +1,57 @@
 [
 	{
+		"versionName": "0.1.0-rc.4",
+		"versionCode": 13022,
+		"releaseDate": "2026-12-31",
+		"channel": "prerelease",
+		"whatsNew": [
+			"Re-targeted Update Center from upstream to custom repository https://git.opengrind.org/Coderx/open-grind.",
+			"Restored manual media downloads, Received Media Gallery, Album Management UI, Save X more, and Account guidance dialogs.",
+			"Added Avatar-only Demo Mode (disabled by default via Developer Settings) without floating overlay."
+		],
+		"bugFixes": [
+			"Fixed phase06-3 range validation test to match Task 029.1 fail-closed strong-validator-unavailable behavior.",
+			"Fixed Album Composer thumbnail/selection alignment, bottom sheet spacing, Account Settings rounded rows/chevrons, and Inbox second-album swipe crash."
+		],
+		"improvements": [
+			"Hardened WebViews (debug off, file/content/mixed content disabled) and removed /DebugProbesKt.bin (-887 B).",
+			"Restored clean modulo-10 Android versionCode numbering (base 13020 -> ARM64 13022)."
+		],
+		"securityUpdates": [
+			"Enforced fail-closed download integrity with persisted partial SHA-256 verification and strict WebView hardening."
+		],
+		"knownIssues": [
+			"Linked grindr 0.39.0 crate lacks strong ETag/If-Range/Content-Encoding validators; interrupted downloads restart safely from byte 0.",
+			"Custom Minisign public key and production Android release keystore are pending before public v1.0.0 release.",
+			"French and Russian translations remain incomplete (1636/2498); Demo Mode replaces profile avatars only."
+		]
+	},
+	{
+		"versionName": "0.1.0-rc.3",
+		"versionCode": 13010,
+		"releaseDate": "2026-12-30",
+		"channel": "prerelease",
+		"whatsNew": [
+			"Developer Settings redesign: INFORMATION and UPDATE sections with separated Open Grind and Grindr compatibility versions.",
+			"Native Android metadata: real versionCode, installed APK size, accurate build type, and release-specific Grindr compatibility version.",
+			"ARM64 Release APK optimization: removed orphaned zipflinger dead space, enabled R8 shrinking, and switched to release Rust compilation."
+		],
+		"bugFixes": [
+			"Fixed Developer Settings showing Build number as Unavailable and mislabeling debug builds as Release.",
+			"Fixed redundant Current version row in UPDATE section and persistent Last checked timestamp handling."
+		],
+		"improvements": [
+			"Added automated APK size regression gate (scripts/check-apk-size.ts) protecting against ABI bloat and uncompacted archives.",
+			"Clear upstream vs custom fork release source labeling and signing compatibility notices."
+		],
+		"securityUpdates": [
+			"Preserved existing compatible signing identity, App Lock, FLAG_SECURE, and upstream signature verification."
+		],
+		"knownIssues": [
+			"Custom fork builds signed with the development key cannot be replaced in place by official upstream APKs."
+		]
+	},
+	{
 		"versionName": "0.1.0-rc.3-dev",
 		"versionCode": 13000,
 		"releaseDate": null,

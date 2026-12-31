@@ -153,7 +153,9 @@
 		onerror={failed}
 	></video>
 	{#if controlsVisible}
-		<div class="absolute inset-x-4 bottom-4 flex justify-center">
+		<div
+			class="absolute right-[calc(1rem+var(--safe-area-right,0px))] bottom-[calc(1rem+var(--viewer-bar-height,var(--safe-area-bottom,0px)))] left-[calc(1rem+var(--safe-area-left,0px))] flex justify-center"
+		>
 			<div
 				data-pswp-interactive
 				transition:fade={{ duration: 150, easing: sineOut }}

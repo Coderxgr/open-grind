@@ -1,7 +1,30 @@
 import z from "zod";
 
 import { repairTabOrder } from "#lib/appearance/navigation.ts";
-import { hexColorSchema, themeTokensSchema } from "#lib/appearance/themes.ts";
+import {
+	customThemeSchema,
+	hexColorSchema,
+	MAX_CUSTOM_THEMES,
+	themeTokensSchema,
+} from "#lib/appearance/themes.ts";
+import { backdropBlurQualitySchema } from "#lib/blur/quality.ts";
+import {
+	enforceRecentLimit,
+	MAX_SAVED_LOCATIONS,
+	normalizeCoordKey,
+	type SavedLocation,
+	savedLocationSchema,
+} from "#lib/browse/phase03/saved-locations.svelte.ts";
+import {
+	MAX_PHRASES_PER_ACCOUNT,
+	normalizePhraseKey,
+	type QuickReplyItem,
+	quickReplyItemSchema,
+} from "#lib/chat/phase02/quick-replies.svelte.ts";
+import { gridSearchFiltersSchema } from "#lib/model/browse/grid/filters.ts";
+import { rightNowFeedFiltersSchema } from "#lib/model/right-now/filters.ts";
+import { languageTagSchema } from "#lib/platform/language-sync.ts";
+import { unitSystemSchema } from "#lib/util/units.ts";
 
 export const BACKUP_FORMAT_ID = "open-grind-backup";
 export const BACKUP_FORMAT_VERSION = 2;
@@ -11,77 +34,145 @@ export const MAX_PBKDF2_ITERATIONS = 2_000_000;
 export const MIN_BACKUP_PASSWORD_LEN = 12;
 export const MAX_BACKUP_FILE_BYTES = 8 * 1024 * 1024; // 8 MiB safety bound
 
+export type BackupCategoryKey =
+	| "settings"
+	| "savedLocations"
+	| "savedPhrases";
+export type RestoreConflictMode = "merge" | "replace";
+
 const FORBIDDEN_BACKUP_KEYS = new Set([
 	"password",
 	"token",
 	"accessToken",
 	"refreshToken",
 	"session",
+	"sessionToken",
 	"cookies",
+	"authCookie",
 	"apiKey",
 	"fcmSecret",
 	"pin",
 	"pinHash",
+	"pinVerifier",
 	"biometricKey",
 	"keyring",
+	"keystoreKey",
 	"lockedChats",
 	"privateMessages",
 	"backupPassword",
 	"encryptionKey",
+	"signedUrl",
+	"botToken",
+	"signingKey",
 ]);
 
 export const backupCategoriesSchema = z.object({
-	appearance: z.boolean().default(true),
-	grid: z.boolean().default(true),
-	browsePresets: z.boolean().default(true),
-	quickReplies: z.boolean().default(true),
-	archiveChats: z.boolean().default(true),
-	favoriteFolders: z.boolean().default(true),
-	// Saved locations MUST remain excluded by default (`places: false`).
+	settings: z.boolean().optional(),
+	savedLocations: z.boolean().optional(),
+	savedPhrases: z.boolean().optional(),
+	// Legacy v2 sub-category flags preserved for backward compatibility
+	appearance: z.boolean().default(false),
+	grid: z.boolean().default(false),
+	browsePresets: z.boolean().default(false),
+	quickReplies: z.boolean().default(false),
+	archiveChats: z.boolean().default(false),
+	favoriteFolders: z.boolean().default(false),
 	places: z.boolean().default(false),
 });
 
 export type BackupCategories = z.infer<typeof backupCategoriesSchema>;
 
+export const portableAppearanceSchema = z.object({
+	themeSource: z.enum(["preset", "dynamic", "custom"]).optional(),
+	themePresetId: z.string().max(64).optional(),
+	activeCustomThemeId: z.string().max(128).nullable().optional(),
+	customThemes: z
+		.array(customThemeSchema)
+		.max(MAX_CUSTOM_THEMES)
+		.optional(),
+	dynamicColorsEnabled: z.boolean().optional(),
+	navBarStyle: z.enum(["floating", "docked"]).optional(),
+	navTabOrder: z
+		.unknown()
+		.transform((v) => repairTabOrder(v))
+		.optional(),
+	showNavLabels: z.boolean().optional(),
+	fontFamily: z.enum(["ibm-plex-sans", "system", "serif", "mono"]).optional(),
+	fontSizePreset: z.enum(["small", "default", "large", "xl"]).optional(),
+	animationMode: z.enum(["normal", "smooth", "reduced"]).optional(),
+	chatBubbleShape: z.enum(["rounded", "soft", "compact"]).optional(),
+	chatBubbleOpacity: z.number().finite().min(0.75).max(1).optional(),
+	chatBubbleCustomIn: hexColorSchema.nullable().optional(),
+	chatBubbleCustomOut: hexColorSchema.nullable().optional(),
+	customThemeTokens: themeTokensSchema.optional(),
+});
+
+export const portableGridSchema = z.object({
+	profileGridColumns: z.enum(["2", "3", "4", "5", "auto"]).optional(),
+	cardDensity: z.enum(["comfortable", "compact"]).optional(),
+	albumGridColumns: z.enum(["2", "3"]).optional(),
+	browseViewMode: z.enum(["grid", "compact"]).optional(),
+	gridSearchFilters: gridSearchFiltersSchema.optional(),
+	rightNowFeedFilters: rightNowFeedFiltersSchema.optional(),
+});
+
+export const portableAppSettingsSchema = z.object({
+	language: languageTagSchema.nullable().optional(),
+	units: unitSystemSchema.optional(),
+	backdropBlurQuality: backdropBlurQualitySchema.nullable().optional(),
+	hapticFeedback: z.boolean().optional(),
+	stayOnline: z.boolean().optional(),
+	revealMessageRead: z.boolean().optional(),
+	revealProfileViews: z.boolean().optional(),
+	giphyConsent: z.boolean().optional(),
+	autoUpdateLocation: z.boolean().optional(),
+});
+
+export const portableSavedPhrasePrefsSchema = z.object({
+	showBar: z.boolean(),
+	showAddButton: z.boolean(),
+});
+
+export const portableDownloadPrefsSchema = z.object({
+	concurrency: z.number().int().min(1).max(5),
+	wifiOnly: z.boolean(),
+	autoRetry: z.boolean(),
+	notifications: z.boolean(),
+});
+
+export const portablePrivacyPrefsSchema = z.object({
+	screenshotMode: z.enum(["off", "sensitive", "all"]).optional(),
+	recentAppsPrivacy: z.boolean().optional(),
+	notificationPrivacyMode: z
+		.enum(["full", "hide-content", "private"])
+		.optional(),
+});
+
 export const backupPayloadSchema = z.object({
 	version: z.literal(BACKUP_FORMAT_VERSION),
-	createdAt: z.string(),
+	createdAt: z.string().max(64),
 	appVersion: z.string().max(64),
+	scope: z.enum(["global", "account"]).optional(),
+	accountScopeTag: z.string().max(64).nullable().optional(),
 	categories: backupCategoriesSchema,
-	appearance: z
+	appearance: portableAppearanceSchema.optional(),
+	grid: portableGridSchema.optional(),
+	appSettings: portableAppSettingsSchema.optional(),
+	savedPhrasePrefs: portableSavedPhrasePrefsSchema.optional(),
+	downloadPrefs: portableDownloadPrefsSchema.optional(),
+	privacyPrefs: portablePrivacyPrefsSchema.optional(),
+	places: z.array(savedLocationSchema).max(MAX_SAVED_LOCATIONS).optional(),
+	savedPhrases: z
+		.array(quickReplyItemSchema)
+		.max(MAX_PHRASES_PER_ACCOUNT)
+		.optional(),
+	counts: z
 		.object({
-			themeSource: z.enum(["preset", "dynamic", "custom"]).optional(),
-			themePresetId: z.string().max(64).optional(),
-			dynamicColorsEnabled: z.boolean().optional(),
-			navBarStyle: z.enum(["floating", "docked"]).optional(),
-			navTabOrder: z
-				.unknown()
-				.transform((v) => repairTabOrder(v))
-				.optional(),
-			showNavLabels: z.boolean().optional(),
-			fontFamily: z
-				.enum(["ibm-plex-sans", "system", "serif", "mono"])
-				.optional(),
-			fontSizePreset: z
-				.enum(["small", "default", "large", "xl"])
-				.optional(),
-			animationMode: z.enum(["normal", "smooth", "reduced"]).optional(),
-			chatBubbleShape: z.enum(["rounded", "soft", "compact"]).optional(),
-			chatBubbleOpacity: z.number().finite().min(0.75).max(1).optional(),
-			chatBubbleCustomIn: hexColorSchema.nullable().optional(),
-			chatBubbleCustomOut: hexColorSchema.nullable().optional(),
-			customThemeTokens: themeTokensSchema.optional(),
+			settingsFields: z.number().int().min(0).optional(),
+			savedLocations: z.number().int().min(0).optional(),
+			savedPhrases: z.number().int().min(0).optional(),
 		})
 		.optional(),
-	grid: z
-		.object({
-			profileGridColumns: z.enum(["2", "3", "4", "5", "auto"]).optional(),
-			cardDensity: z.enum(["comfortable", "compact"]).optional(),
-			albumGridColumns: z.enum(["2", "3"]).optional(),
-			browseViewMode: z.enum(["grid", "compact"]).optional(),
-		})
-		.optional(),
-	places: z.array(z.unknown()).max(50).optional(),
 });
 
 export type BackupPayload = z.infer<typeof backupPayloadSchema>;
@@ -108,8 +199,8 @@ export type EncryptedBackupEnvelope = z.infer<typeof encryptedEnvelopeSchema>;
 const legacyUnencryptedSchema = z.object({
 	version: z.literal(LEGACY_UNENCRYPTED_VERSION),
 	encrypted: z.literal(false).optional(),
-	appearance: z.record(z.string(), z.unknown()).optional(),
-	grid: z.record(z.string(), z.unknown()).optional(),
+	appearance: portableAppearanceSchema.optional(),
+	grid: portableGridSchema.optional(),
 });
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -131,7 +222,7 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 }
 
 function containsForbiddenKey(obj: unknown, depth = 0): boolean {
-	if (depth > 8 || obj === null || typeof obj !== "object") return false;
+	if (depth > 10 || obj === null || typeof obj !== "object") return false;
 	for (const [key, value] of Object.entries(obj)) {
 		if (FORBIDDEN_BACKUP_KEYS.has(key)) return true;
 		if (containsForbiddenKey(value, depth + 1)) return true;
@@ -184,6 +275,22 @@ async function deriveAesKey({
 	} finally {
 		pwBytes.fill(0);
 	}
+}
+
+/** Computes an opaque non-reversible tag for account-scope verification (no raw PII). */
+export async function computeAccountScopeTag(
+	profileId: string | number | null | undefined,
+): Promise<string | null> {
+	if (profileId === null || profileId === undefined) return null;
+	const clean = String(profileId).trim();
+	if (!clean) return null;
+	const data = new TextEncoder().encode(`open-grind-scope-v2:${clean}`);
+	// eslint-disable-next-line no-restricted-syntax -- Web Crypto algorithm identifier
+	const digest = await crypto.subtle.digest("SHA-256", data);
+	const bytes = new Uint8Array(digest);
+	return Array.from(bytes.slice(0, 8))
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
 }
 
 export function buildBackupFilename(date = new Date()): string {
@@ -266,6 +373,128 @@ export type RestoreParseResult =
 			payload: z.infer<typeof legacyUnencryptedSchema>;
 	  };
 
+export function availableCategoriesOf(
+	result: RestoreParseResult,
+): Record<BackupCategoryKey, boolean> {
+	if (result.kind === "legacy-unencrypted") {
+		return {
+			settings: Boolean(
+				result.payload.appearance || result.payload.grid,
+			),
+			savedLocations: false,
+			savedPhrases: false,
+		};
+	}
+	const p = result.payload;
+	const hasSettings = Boolean(
+		p.categories.settings ||
+			p.appearance ||
+			p.grid ||
+			p.appSettings ||
+			p.savedPhrasePrefs ||
+			p.downloadPrefs ||
+			p.privacyPrefs,
+	);
+	const hasLocations = Boolean(p.categories.savedLocations || p.places);
+	const hasPhrases = Boolean(
+		p.categories.savedPhrases || p.savedPhrases,
+	);
+	return {
+		settings: hasSettings,
+		savedLocations: hasLocations,
+		savedPhrases: hasPhrases,
+	};
+}
+
+/** Deterministic Saved Locations merge/replace preserving favourites & order limits. */
+export function resolveRestoredLocations({
+	existing,
+	incoming,
+	mode,
+}: {
+	existing: readonly SavedLocation[];
+	incoming: readonly SavedLocation[];
+	mode: RestoreConflictMode;
+}): { next: SavedLocation[]; added: number; skippedDuplicates: number } {
+	if (mode === "replace") {
+		const next = enforceRecentLimit(
+			incoming.map((loc, order) => ({ ...loc, order })),
+		);
+		return { next, added: next.length, skippedDuplicates: 0 };
+	}
+	const merged = [...existing];
+	let added = 0;
+	let skippedDuplicates = 0;
+	for (const candidate of incoming) {
+		const coordKey =
+			candidate.lat !== null && candidate.lon !== null
+				? normalizeCoordKey(candidate.lat, candidate.lon)
+				: null;
+		const exists = merged.some((cur) => {
+			if (cur.geohash === candidate.geohash) return true;
+			if (coordKey && cur.lat !== null && cur.lon !== null) {
+				return normalizeCoordKey(cur.lat, cur.lon) === coordKey;
+			}
+			return false;
+		});
+		if (exists) {
+			skippedDuplicates += 1;
+		} else if (merged.length < MAX_SAVED_LOCATIONS) {
+			merged.push({ ...candidate, order: merged.length });
+			added += 1;
+		}
+	}
+	return {
+		next: enforceRecentLimit(merged),
+		added,
+		skippedDuplicates,
+	};
+}
+
+/** Deterministic Saved Phrases merge/replace preserving Unicode, emoji, multiline, and limits. */
+export function resolveRestoredPhrases({
+	existing,
+	incoming,
+	mode,
+}: {
+	existing: readonly QuickReplyItem[];
+	incoming: readonly QuickReplyItem[];
+	mode: RestoreConflictMode;
+}): { next: QuickReplyItem[]; added: number; skippedDuplicates: number } {
+	if (mode === "replace") {
+		const deduped: QuickReplyItem[] = [];
+		const seen = new Set<string>();
+		for (const item of incoming) {
+			const key = normalizePhraseKey(item.content);
+			if (!key || seen.has(key)) continue;
+			seen.add(key);
+			if (deduped.length >= MAX_PHRASES_PER_ACCOUNT) break;
+			deduped.push({ ...item, order: deduped.length });
+		}
+		return { next: deduped, added: deduped.length, skippedDuplicates: 0 };
+	}
+	const merged = [...existing];
+	const seen = new Set(merged.map((r) => normalizePhraseKey(r.content)));
+	let added = 0;
+	let skippedDuplicates = 0;
+	for (const candidate of incoming) {
+		const key = normalizePhraseKey(candidate.content);
+		if (!key || seen.has(key)) {
+			skippedDuplicates += 1;
+			continue;
+		}
+		if (merged.length >= MAX_PHRASES_PER_ACCOUNT) break;
+		seen.add(key);
+		merged.push({ ...candidate, order: merged.length });
+		added += 1;
+	}
+	return {
+		next: merged.map((r, order) => ({ ...r, order })),
+		added,
+		skippedDuplicates,
+	};
+}
+
 export async function decryptAndValidateBackup({
 	rawJson,
 	password,
@@ -322,7 +551,12 @@ export async function decryptAndValidateBackup({
 			throw new Error("decrypt-failed");
 		}
 		const plainText = new TextDecoder().decode(plainBuf);
-		const decryptedObj: unknown = JSON.parse(plainText);
+		let decryptedObj: unknown;
+		try {
+			decryptedObj = JSON.parse(plainText);
+		} catch {
+			throw new Error("corrupted-backup");
+		}
 		if (containsForbiddenKey(decryptedObj)) {
 			throw new Error("forbidden-backup-field");
 		}

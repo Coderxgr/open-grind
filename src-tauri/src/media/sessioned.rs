@@ -18,6 +18,7 @@ use super::stream::{answer, open, Answer, Head, Source};
 use super::target::host_of;
 use super::upstream::refusal_detail;
 use super::{MediaProxy, RETRIED_HEADERS_DEADLINE};
+use crate::state::AppState;
 
 const SESSIONS: usize = 4;
 const IDLE: Duration = Duration::from_secs(20);
@@ -106,6 +107,22 @@ impl Sessions {
 			}
 		}
 	}
+
+	pub fn clear_scope(&self, scope: &str) {
+		let mut held = self.held();
+		let keys: Vec<String> = held
+			.keys()
+			.filter(|k| k.starts_with(scope))
+			.cloned()
+			.collect();
+		for key in keys {
+			if let Some(entry) = held.remove(&key) {
+				if let Some(reaper) = entry.reaper {
+					reaper.abort();
+				}
+			}
+		}
+	}
 }
 
 struct Upstream<'a, R: Runtime> {
@@ -185,12 +202,21 @@ pub async fn serve_sessioned<R: Runtime>(
 	is_head: bool,
 ) -> Response<Vec<u8>> {
 	let requested = Requested::parse(range);
-	let key = cache_key(url).to_owned();
-	let sessions = &app.state::<MediaProxy>().sessions;
+	let proxy = app.state::<MediaProxy>();
+	let token =
+		proxy.capture_token(app.state::<AppState>().active_profile_id());
+	let key = cache_key(token.profile_id.as_deref(), url);
+	let sessions = &proxy.sessions;
 	let shared = sessions.session(&key);
 	let upstream = Upstream { app, url, fetcher };
 	let (read, total) = {
 		let mut session = shared.lock().await;
+		if !proxy.is_token_valid(
+			&token,
+			app.state::<AppState>().active_profile_id().as_deref(),
+		) {
+			return refused(StatusCode::SERVICE_UNAVAILABLE);
+		}
 		if session.total().is_none()
 			&& matches!(requested, Requested::Suffix(_))
 		{
@@ -207,6 +233,13 @@ pub async fn serve_sessioned<R: Runtime>(
 		(read, session.total())
 	};
 	drop(shared);
+	if !proxy.is_token_valid(
+		&token,
+		app.state::<AppState>().active_profile_id().as_deref(),
+	) {
+		sessions.clear_scope(&token.scope);
+		return refused(StatusCode::SERVICE_UNAVAILABLE);
+	}
 	sessions.forget_when_idle(app, &key);
 	match read {
 		Ok(piece) => answered(piece, is_head),

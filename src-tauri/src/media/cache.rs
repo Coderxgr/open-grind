@@ -54,17 +54,34 @@ pub struct MediaCache {
 	clock: u64,
 }
 
-pub fn cache_key(url: &str) -> &str {
+/// How one account's entries are isolated from another's. A signed-out app
+/// (or a sign-in in flight) gets its own `anon\0` scope, which can never read
+/// authenticated account entries.
+pub fn scope_of(profile_id: Option<&str>) -> String {
+	match profile_id.map(str::trim).filter(|id| !id.is_empty()) {
+		Some(id) => format!("acc:{id}\0"),
+		None => "anon\0".to_owned(),
+	}
+}
+
+/// Structured, unambiguous cache key scoping a normalized media URL to one
+/// verified account namespace. CloudFront rotating signature query params are
+/// stripped so renewals hit the same account's entry without exposing it to
+/// any other account.
+pub fn cache_key(profile_id: Option<&str>, url: &str) -> String {
+	let mut key = scope_of(profile_id);
 	let Some((base, query)) = url.split_once('?') else {
-		return url;
+		key.push_str(url);
+		return key;
 	};
 	let signature_rotates_per_fetch =
 		base.contains("cloudfront.net") && query.contains("Signature");
-	if signature_rotates_per_fetch {
+	key.push_str(if signature_rotates_per_fetch {
 		base
 	} else {
 		url
-	}
+	});
+	key
 }
 
 impl MediaCache {
@@ -96,6 +113,20 @@ impl MediaCache {
 	pub fn clear(&mut self) {
 		self.entries.clear();
 		self.bytes = [0; 2];
+	}
+
+	/// Drops one account's entries, leaving every other account's entries and
+	/// byte accounting untouched.
+	pub fn clear_scope(&mut self, scope: &str) {
+		let doomed: Vec<_> = self
+			.entries
+			.keys()
+			.filter(|key| key.starts_with(scope))
+			.cloned()
+			.collect();
+		for key in doomed {
+			self.remove(&key);
+		}
 	}
 
 	fn evict(&mut self, class: Class) {
@@ -142,9 +173,10 @@ mod tests {
 	#[test]
 	fn a_signed_cloudfront_url_keys_on_everything_but_its_signature() {
 		let key = cache_key(
+			Some("42"),
 			"https://d3lyqctnm3b6pb.cloudfront.net/a.jpg?Expires=1&Signature=xy&Key-Pair-Id=K1",
 		);
-		assert_eq!(key, "https://d3lyqctnm3b6pb.cloudfront.net/a.jpg");
+		assert_eq!(key, "acc:42\0https://d3lyqctnm3b6pb.cloudfront.net/a.jpg");
 	}
 
 	#[test]
@@ -154,8 +186,41 @@ mod tests {
 			"https://cdns.grindr.com/images/thumb/320x320/abc?v=2",
 			"https://d3lyqctnm3b6pb.cloudfront.net/a.jpg?Expires=1",
 		] {
-			assert_eq!(cache_key(url), url);
+			assert_eq!(cache_key(Some("42"), url), format!("acc:42\0{url}"));
 		}
+	}
+
+	#[test]
+	fn same_url_keys_differently_across_accounts_and_anon() {
+		const URL: &str = "https://cdns.grindr.com/images/thumb/320x320/abc";
+
+		let acc_a = cache_key(Some("101"), URL);
+		let acc_b = cache_key(Some("202"), URL);
+		let anon = cache_key(None, URL);
+		let blank = cache_key(Some("   "), URL);
+
+		assert_ne!(acc_a, acc_b);
+		assert_ne!(acc_a, anon);
+		assert_ne!(acc_b, anon);
+		assert_eq!(anon, blank);
+		assert!(acc_a.starts_with(&scope_of(Some("101"))));
+		assert!(anon.starts_with("anon\0"));
+	}
+
+	#[test]
+	fn clearing_one_scope_leaves_other_accounts_and_budget_intact() {
+		let mut cache = cache_of(&[
+			(&cache_key(Some("1"), "a"), 1024),
+			(&cache_key(Some("2"), "a"), 512),
+			(&cache_key(Some("12"), "a"), 256),
+		]);
+
+		cache.clear_scope(&scope_of(Some("1")));
+
+		assert_eq!(cache.bytes, [768, 0]);
+		assert!(cache.get(&cache_key(Some("1"), "a")).is_none());
+		assert!(cache.get(&cache_key(Some("2"), "a")).is_some());
+		assert!(cache.get(&cache_key(Some("12"), "a")).is_some());
 	}
 
 	#[test]

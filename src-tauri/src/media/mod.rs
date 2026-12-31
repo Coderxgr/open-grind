@@ -27,8 +27,9 @@ use tauri::{
 };
 use tokio::sync::{Mutex, Semaphore};
 
+use crate::state::AppState;
 use buffered::serve_buffered;
-use cache::{cache_key, CachedMedia, MediaCache};
+use cache::{cache_key, scope_of, CachedMedia, MediaCache};
 use failures::{target_path_of, Failures, MediaFailure};
 use flight::Flights;
 use registry::unregister_stream;
@@ -100,14 +101,26 @@ impl Delivery {
 	}
 }
 
+/// Immutable snapshot of the trusted account context and generation captured
+/// before an async media operation begins. Used to reject late responses,
+/// cache insertions, and callbacks after account switch, sign-out, or removal.
+#[derive(Debug, Clone)]
+pub(crate) struct OperationToken {
+	pub(crate) epoch: u64,
+	pub(crate) scope: String,
+	pub(crate) scope_gen: u64,
+	pub(crate) profile_id: Option<String>,
+}
+
 pub struct MediaProxy {
 	cache: Mutex<MediaCache>,
 	failures: Mutex<Failures>,
 	flights: Flights,
 	fetches: Arc<Semaphore>,
-	pumps: Mutex<HashMap<u64, JoinHandle<()>>>,
+	pumps: Mutex<HashMap<u64, (String, JoinHandle<()>)>>,
 	sessions: Sessions,
 	epoch: AtomicU64,
+	scope_gens: std::sync::Mutex<HashMap<String, u64>>,
 }
 
 impl Default for MediaProxy {
@@ -120,6 +133,7 @@ impl Default for MediaProxy {
 			pumps: Mutex::default(),
 			sessions: Sessions::default(),
 			epoch: AtomicU64::default(),
+			scope_gens: std::sync::Mutex::default(),
 		}
 	}
 }
@@ -129,14 +143,80 @@ impl MediaProxy {
 		self.cache.lock().await.get(key)
 	}
 
+	async fn cached_for_token(
+		&self,
+		token: &OperationToken,
+		key: &str,
+	) -> Option<CachedMedia> {
+		if !key.starts_with(&token.scope) {
+			return None;
+		}
+		if !self.is_generation_current(token) {
+			return None;
+		}
+		self.cached(key).await
+	}
+
 	fn epoch(&self) -> u64 {
 		self.epoch.load(Ordering::Acquire)
+	}
+
+	fn scope_generation(&self, scope: &str) -> u64 {
+		self.scope_gens
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner)
+			.get(scope)
+			.copied()
+			.unwrap_or(0)
+	}
+
+	fn bump_scope_generation(&self, scope: &str) {
+		let mut gens = self
+			.scope_gens
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner);
+		let entry = gens.entry(scope.to_owned()).or_insert(0);
+		*entry = entry.wrapping_add(1);
+	}
+
+	pub(crate) fn capture_token(
+		&self,
+		profile_id: Option<String>,
+	) -> OperationToken {
+		let normalized = profile_id
+			.as_deref()
+			.map(str::trim)
+			.filter(|id| !id.is_empty())
+			.map(str::to_owned);
+		let scope = scope_of(normalized.as_deref());
+		let epoch = self.epoch();
+		let scope_gen = self.scope_generation(&scope);
+		OperationToken {
+			epoch,
+			scope,
+			scope_gen,
+			profile_id: normalized,
+		}
+	}
+
+	pub(crate) fn is_generation_current(&self, token: &OperationToken) -> bool {
+		self.epoch() == token.epoch
+			&& self.scope_generation(&token.scope) == token.scope_gen
+	}
+
+	pub(crate) fn is_token_valid(
+		&self,
+		token: &OperationToken,
+		current_profile_id: Option<&str>,
+	) -> bool {
+		self.is_generation_current(token)
+			&& scope_of(current_profile_id) == token.scope
 	}
 
 	pub async fn forget_everything(&self) {
 		self.epoch.fetch_add(1, Ordering::AcqRel);
 		let pumps: Vec<_> = self.pumps.lock().await.drain().collect();
-		for (id, pump) in pumps {
+		for (id, (_scope, pump)) in pumps {
 			pump.abort();
 			unregister_stream(id);
 		}
@@ -146,19 +226,62 @@ impl MediaProxy {
 		self.flights.clear().await;
 	}
 
-	async fn failure_of(&self, src: &str) -> Option<MediaFailure> {
+	/// Invalidates and removes one account's cached media, active streaming
+	/// pumps, sessioned video readers, failures, and in-flight entries without
+	/// disturbing any other account's cache.
+	pub async fn forget_account(&self, profile_id: &str) {
+		let clean = profile_id.trim();
+		if clean.is_empty() {
+			return;
+		}
+		let scope = scope_of(Some(clean));
+		self.bump_scope_generation(&scope);
+		let doomed_pumps: Vec<_> = {
+			let mut pumps = self.pumps.lock().await;
+			let ids: Vec<u64> = pumps
+				.iter()
+				.filter(|(_, (entry_scope, _))| entry_scope == &scope)
+				.map(|(id, _)| *id)
+				.collect();
+			ids.into_iter()
+				.filter_map(|id| pumps.remove(&id).map(|(_, h)| (id, h)))
+				.collect()
+		};
+		for (id, pump) in doomed_pumps {
+			pump.abort();
+			unregister_stream(id);
+		}
+		self.sessions.clear_scope(&scope);
+		self.cache.lock().await.clear_scope(&scope);
+		self.failures.lock().await.clear_scope(&scope);
+		self.flights.clear_scope(&scope).await;
+	}
+
+	async fn failure_of(
+		&self,
+		profile_id: Option<&str>,
+		src: &str,
+	) -> Option<MediaFailure> {
 		let Target { url, .. } = decode_target(target_path_of(src)?)?;
-		self.failures.lock().await.get(cache_key(&url))
+		let key = cache_key(profile_id, &url);
+		self.failures.lock().await.get(&key)
 	}
 }
 
 pub(crate) async fn cached_media_bytes<R: Runtime>(
 	app: &AppHandle<R>,
 	url: &str,
+	expected_profile_id: &str,
 ) -> Option<grindr::Bytes> {
-	let key = cache_key(url);
-	app.state::<MediaProxy>()
-		.cached(key)
+	let active = app.state::<AppState>().active_profile_id()?;
+	if active.trim() != expected_profile_id.trim() {
+		return None;
+	}
+	let proxy = app.state::<MediaProxy>();
+	let token = proxy.capture_token(Some(active));
+	let key = cache_key(token.profile_id.as_deref(), url);
+	proxy
+		.cached_for_token(&token, &key)
 		.await
 		.map(|hit| hit.body)
 }
@@ -167,13 +290,14 @@ pub(crate) async fn open_download_stream<R: Runtime>(
 	app: &AppHandle<R>,
 	url: &str,
 	fetcher: MediaFetcher,
+	range: Option<&str>,
 ) -> Result<(tokio::sync::OwnedSemaphorePermit, grindr::MediaStream), FetchError>
 {
 	let (permit, client) = upstream::admit(app).await?;
 	let stream = client
 		.stream_media(grindr::StreamRequest {
 			url,
-			range: None,
+			range,
 			fetcher,
 		})
 		.await
@@ -186,7 +310,10 @@ pub async fn media_failure(
 	app: AppHandle,
 	src: String,
 ) -> Option<MediaFailure> {
-	app.state::<MediaProxy>().failure_of(&src).await
+	let active = app.state::<AppState>().active_profile_id();
+	app.state::<MediaProxy>()
+		.failure_of(active.as_deref(), &src)
+		.await
 }
 
 #[tauri::command]
@@ -317,7 +444,7 @@ mod tests {
 		body: &'static [u8],
 	) {
 		app.state::<MediaProxy>().cache.lock().await.put(
-			cache_key(url),
+			&cache_key(None, url),
 			CachedMedia {
 				content_type: Some("image/webp".to_owned()),
 				body: grindr::Bytes::from_static(body),
@@ -583,28 +710,31 @@ mod tests {
 
 		buffered::settle(
 			&proxy,
-			cache_key(old),
+			&cache_key(None, old),
 			old,
 			upstream(403),
 			None,
 			false,
-			proxy.epoch(),
+			&proxy.capture_token(None),
 		)
 		.await;
-		let failure = proxy.failure_of(&ogmedia_src(renewed)).await;
+		let failure = proxy.failure_of(None, &ogmedia_src(renewed)).await;
 		buffered::settle(
 			&proxy,
-			cache_key(renewed),
+			&cache_key(None, renewed),
 			renewed,
 			upstream(200),
 			None,
 			false,
-			proxy.epoch(),
+			&proxy.capture_token(None),
 		)
 		.await;
 
 		assert_eq!(failure.and_then(|failure| failure.status), Some(403));
-		assert!(proxy.failure_of(&ogmedia_src(renewed)).await.is_none());
+		assert!(proxy
+			.failure_of(None, &ogmedia_src(renewed))
+			.await
+			.is_none());
 	}
 
 	#[tokio::test]
@@ -613,7 +743,7 @@ mod tests {
 		let src = format!("{}?retry=1", ogmedia_src(PHOTO));
 
 		serve(app.handle(), image(PHOTO), None, false).await;
-		let failure = app.state::<MediaProxy>().failure_of(&src).await;
+		let failure = app.state::<MediaProxy>().failure_of(None, &src).await;
 
 		assert_eq!(
 			failure.map(|failure| (failure.kind, failure.host)),
@@ -622,6 +752,83 @@ mod tests {
 				"cdns.grindr.com".to_owned()
 			))
 		);
+	}
+
+	#[tokio::test]
+	async fn account_b_and_anon_cannot_read_account_a_cached_media() {
+		let app = app_without_a_client();
+		let proxy = app.state::<MediaProxy>();
+		let key_a = cache_key(Some("101"), PHOTO);
+		let key_b = cache_key(Some("202"), PHOTO);
+		let key_anon = cache_key(None, PHOTO);
+		proxy.cache.lock().await.put(
+			&key_a,
+			CachedMedia {
+				content_type: Some("image/webp".to_owned()),
+				body: grindr::Bytes::from_static(b"account-a-bytes"),
+			},
+		);
+
+		assert!(proxy.cached(&key_a).await.is_some());
+		assert!(proxy.cached(&key_b).await.is_none());
+		assert!(proxy.cached(&key_anon).await.is_none());
+
+		let token_b = proxy.capture_token(Some("202".to_owned()));
+		let token_anon = proxy.capture_token(None);
+		assert!(proxy.cached_for_token(&token_b, &key_a).await.is_none());
+		assert!(proxy.cached_for_token(&token_anon, &key_a).await.is_none());
+	}
+
+	#[tokio::test]
+	async fn forget_account_invalidates_only_target_scope() {
+		let app = app_without_a_client();
+		let proxy = app.state::<MediaProxy>();
+		let token_a = proxy.capture_token(Some("101".to_owned()));
+		let token_b = proxy.capture_token(Some("202".to_owned()));
+		let key_a = cache_key(Some("101"), PHOTO);
+		let key_b = cache_key(Some("202"), PHOTO);
+		{
+			let mut cache = proxy.cache.lock().await;
+			cache.put(
+				&key_a,
+				CachedMedia {
+					content_type: None,
+					body: grindr::Bytes::from_static(b"a"),
+				},
+			);
+			cache.put(
+				&key_b,
+				CachedMedia {
+					content_type: None,
+					body: grindr::Bytes::from_static(b"b"),
+				},
+			);
+		}
+		proxy
+			.failures
+			.lock()
+			.await
+			.record(&key_a, MediaFailure::of_status(403, PHOTO));
+		proxy
+			.failures
+			.lock()
+			.await
+			.record(&key_b, MediaFailure::of_status(403, PHOTO));
+
+		proxy.forget_account("101").await;
+
+		assert!(!proxy.is_generation_current(&token_a));
+		assert!(proxy.is_generation_current(&token_b));
+		assert!(proxy.cached(&key_a).await.is_none());
+		assert!(proxy.cached(&key_b).await.is_some());
+		assert!(proxy
+			.failure_of(Some("101"), &ogmedia_src(PHOTO))
+			.await
+			.is_none());
+		assert!(proxy
+			.failure_of(Some("202"), &ogmedia_src(PHOTO))
+			.await
+			.is_some());
 	}
 
 	#[tokio::test]

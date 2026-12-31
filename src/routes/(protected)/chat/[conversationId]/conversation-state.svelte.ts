@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 606, "skipBlankLines": true, "skipComments": true }] -- Keep the fetch snapshot beside its reconciliation. */
+/* eslint max-lines: ["error", { "max": 680, "skipBlankLines": true, "skipComments": true }] -- Keep the fetch snapshot beside its reconciliation and block invalidation. */
 
 import { createContext } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
@@ -10,6 +10,13 @@ import {
 	reactToMessage,
 } from "#lib/api/messaging/messages.ts";
 import { getPreferences } from "#lib/app-data/preferences.svelte.ts";
+import {
+	conversationContainsProfile,
+	isConversationBlockedByProfile,
+	isUnauthorizedAction403,
+	markConversationBlocked,
+	onProfileBlocked,
+} from "#lib/chat/block-invalidation.ts";
 import { t } from "#lib/i18n/index.ts";
 import { previewFromMessage } from "#lib/model/messaging/message-preview.ts";
 import { reconciler } from "#lib/util/reconcile.ts";
@@ -87,6 +94,7 @@ export class ConversationState {
 		markRead: (messageId) => this.#markRead(messageId),
 	});
 	#unsubscribeReconcile: () => void;
+	#unsubscribeProfileBlocked: () => void;
 	readonly dynamicRefresh: DynamicMessagesRefresh;
 
 	constructor({
@@ -102,9 +110,23 @@ export class ConversationState {
 		this.ourProfileId = ourProfileId;
 		this.#conversations = conversations;
 		this.#releaseActive = conversations.setActive(conversationId);
-		void this.#initialLoad();
+		if (!isConversationBlockedByProfile(conversationId)) {
+			void this.#initialLoad();
+		}
 
 		this.#unsubscribeReconcile = reconciler.subscribe(() => this.refresh());
+		this.#unsubscribeProfileBlocked = onProfileBlocked((profileId) => {
+			if (this.#destroyed) return;
+			const matchesPartner =
+				this.profile?.profileId === profileId ||
+				conversationContainsProfile(this.conversationId, profileId);
+			if (!matchesPartner) return;
+			markConversationBlocked(this.conversationId);
+			this.#readReceipts.cancelAll();
+			this.messages = [];
+			this.profile = null;
+			this.error = new ConversationUnavailableError(this.conversationId);
+		});
 
 		this.#wsPromises.push(
 			ws.on(
@@ -193,6 +215,12 @@ export class ConversationState {
 			reconcile: () => this.refresh(),
 			paused: () => this.error !== null,
 		});
+		if (isConversationBlockedByProfile(this.conversationId)) {
+			this.messages = [];
+			this.profile = null;
+			this.error = new ConversationUnavailableError(this.conversationId);
+			this.loading = false;
+		}
 	}
 
 	#wsPromises: Promise<() => void>[] = [];
@@ -211,13 +239,22 @@ export class ConversationState {
 		stopListening(this.#wsPromises);
 		this.#wsPromises = [];
 		this.#unsubscribeReconcile();
-		this.#readReceipts.destroy();
+		this.#unsubscribeProfileBlocked();
+		this.#readReceipts.destroy({
+			flush:
+				!isConversationBlockedByProfile(this.conversationId) &&
+				!(this.error instanceof ConversationUnavailableError),
+		});
 		this.dynamicRefresh.destroy();
 		this.#deliveries.discardFailed(this.messages);
 	}
 
 	async refresh(): Promise<void> {
-		if (this.#destroyed) return;
+		if (
+			this.#destroyed ||
+			isConversationBlockedByProfile(this.conversationId)
+		)
+			return;
 		if (this.loading || this.refreshing) {
 			this.#refreshRequestedSinceFetchStart = true;
 			return;
@@ -294,6 +331,13 @@ export class ConversationState {
 
 	retry(): void {
 		if (this.#destroyed) return;
+		if (isConversationBlockedByProfile(this.conversationId)) {
+			this.messages = [];
+			this.profile = null;
+			this.error = new ConversationUnavailableError(this.conversationId);
+			this.loading = false;
+			return;
+		}
 		void this.#initialLoad();
 	}
 
@@ -571,6 +615,13 @@ export class ConversationState {
 		timestamp: number;
 	}): void {
 		if (
+			this.#destroyed ||
+			isConversationBlockedByProfile(this.conversationId) ||
+			this.error instanceof ConversationUnavailableError
+		) {
+			return;
+		}
+		if (
 			this.lastReadTimestamp !== null &&
 			timestamp <= this.lastReadTimestamp
 		)
@@ -579,14 +630,38 @@ export class ConversationState {
 	}
 
 	async #markRead(messageId: string): Promise<void> {
+		if (
+			this.#destroyed ||
+			isConversationBlockedByProfile(this.conversationId) ||
+			this.error instanceof ConversationUnavailableError
+		) {
+			return;
+		}
 		const { revealMessageRead } = await getPreferences();
-		if (!revealMessageRead) return;
+		if (
+			!revealMessageRead ||
+			this.#destroyed ||
+			isConversationBlockedByProfile(this.conversationId) ||
+			this.error instanceof ConversationUnavailableError
+		) {
+			return;
+		}
 		try {
 			await markConversationAsRead({
 				conversationId: this.conversationId,
 				messageId,
 			});
 		} catch (error) {
+			// Treat late HTTP 403 unauthorized_action on a confirmed-blocked/unavailable
+			// conversation as a terminal obsolete operation (no warning toast).
+			if (
+				(isConversationBlockedByProfile(this.conversationId) ||
+					this.error instanceof ConversationUnavailableError) &&
+				isUnauthorizedAction403(error)
+			) {
+				this.#readReceipts.cancelAll();
+				return;
+			}
 			console.error(error);
 			showErrorToast({
 				label: t("chat.conversations.errors.markReadFailed"),

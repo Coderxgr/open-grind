@@ -101,6 +101,16 @@ describe("Phase 06.3 Download Manager enhancements", () => {
 				expectedEtag: null,
 				responseEtag: null,
 			}),
+		).toEqual({ action: "restart", reason: "strong-validator-unavailable" });
+
+		expect(
+			evaluateRangeResponse({
+				status: 206,
+				requestedOffset: 1024,
+				contentRange: "bytes 512-2047/4096",
+				expectedEtag: '"v1"',
+				responseEtag: '"v1"',
+			}),
 		).toEqual({ action: "restart", reason: "offset-mismatch" });
 
 		expect(
@@ -108,8 +118,8 @@ describe("Phase 06.3 Download Manager enhancements", () => {
 				status: 206,
 				requestedOffset: 0,
 				contentRange: null,
-				expectedEtag: null,
-				responseEtag: null,
+				expectedEtag: '"v1"',
+				responseEtag: '"v1"',
 			}),
 		).toEqual({ action: "fail", reason: "missing-content-range" });
 
@@ -118,9 +128,20 @@ describe("Phase 06.3 Download Manager enhancements", () => {
 				status: 416,
 				requestedOffset: 4096,
 				contentRange: "bytes */4096",
-				expectedEtag: null,
-				responseEtag: null,
+				expectedEtag: '"v1"',
+				responseEtag: '"v1"',
+				expectedTotalBytes: 4096,
 			}),
 		).toEqual({ action: "reconcile", reason: "range-not-satisfiable" });
+
+		expect(
+			evaluateRangeResponse({
+				status: 416,
+				requestedOffset: 4096,
+				contentRange: "bytes */4096",
+				expectedEtag: '"v1"',
+				responseEtag: '"v1"',
+			}),
+		).toEqual({ action: "restart", reason: "range-not-satisfiable" });
 	});
 });

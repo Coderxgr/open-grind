@@ -23,6 +23,8 @@ import {
 	albumStorageLimitsSchema,
 	type AlbumUnshareRequest,
 	myAlbumsResponseSchema,
+	pressieAlbumsFeedResponseSchema,
+	type PressieSharedAlbum,
 } from "#lib/model/messaging/albums.ts";
 import {
 	mediaFileDescriptor,
@@ -117,13 +119,137 @@ export async function unshareAlbum({
 	}).then((res) => res.assertOk());
 }
 
+export interface UnshareAllResult {
+	succeeded: number[];
+	failed: number[];
+	remaining: number[];
+	errors: unknown[];
+}
+
+export const UNSHARE_ALL_BATCH_SIZE = 50;
+
+/**
+ * Withdraws album access for a list of recipients in bounded batches.
+ * Never reports full success when any batch fails.
+ */
+export async function unshareAlbumAll({
+	albumId,
+	profileIds,
+	batchSize = UNSHARE_ALL_BATCH_SIZE,
+}: {
+	albumId: number;
+	profileIds: number[];
+	batchSize?: number;
+}): Promise<UnshareAllResult> {
+	const uniqueIds = [...new Set(profileIds)];
+	const succeeded: number[] = [];
+	const failed: number[] = [];
+	const errors: unknown[] = [];
+	const effectiveBatchSize = Math.max(1, batchSize);
+
+	for (let i = 0; i < uniqueIds.length; i += effectiveBatchSize) {
+		const batch = uniqueIds.slice(i, i + effectiveBatchSize);
+		try {
+			await unshareAlbum({ albumId, profileIds: batch });
+			succeeded.push(...batch);
+		} catch (error) {
+			failed.push(...batch);
+			errors.push(error);
+		}
+	}
+
+	return {
+		succeeded,
+		failed,
+		remaining: failed,
+		errors,
+	};
+}
+
+/**
+ * Tells the server a viewable shared album was opened, clearing its unseen flag.
+ */
+export async function markAlbumViewed(albumId: number): Promise<void> {
+	await fetchRest(`/v3/albums/${albumId}/view`).then((res) => res.assertOk());
+}
+
+/**
+ * Drops our own recipient access to an album shared with us.
+ * HTTP 403 indicates access is already gone and is treated as complete.
+ */
+export async function removeAlbumShare({
+	albumId,
+}: {
+	albumId: number;
+}): Promise<void> {
+	const res = await fetchRest(`/v1/albums/${albumId}/shares/remove`, {
+		method: "PUT",
+	});
+	if (res.status !== 403) res.assertOk();
+}
+
+function isValidHttpsCoverUrl(url: string | null | undefined): url is string {
+	if (!url || !url.startsWith("https://") || url.startsWith("https:///")) {
+		return false;
+	}
+	try {
+		const parsed = new URL(url);
+		return (
+			parsed.protocol === "https:" &&
+			parsed.hostname !== "ogmedia.localhost" &&
+			parsed.hostname.includes(".")
+		);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Fetches albums shared with the active account for the Inbox Albums tab.
+ * Deduplicates by albumId and filters cover URLs to valid HTTPS URLs.
+ * NEVER calls `/v3/pressie-albums/feed/paywall/`.
+ */
+export async function getSharedAlbumsFeed(): Promise<PressieSharedAlbum[]> {
+	const res = await fetchRest("/v3/pressie-albums/feed", {
+		method: "POST",
+		body: {},
+	});
+	res.assertOk();
+	const parsed = res.jsonParsed(pressieAlbumsFeedResponseSchema);
+	const seen = new Set<number>();
+	const deduped: PressieSharedAlbum[] = [];
+	for (const album of parsed.sharedAlbums) {
+		if (seen.has(album.albumId)) continue;
+		seen.add(album.albumId);
+		const rawCover =
+			album.coverContent?.location ??
+			album.coverContent?.coverContent ??
+			null;
+		const safeCover = isValidHttpsCoverUrl(rawCover) ? rawCover : null;
+		deduped.push({
+			...album,
+			name: album.name?.trim() || null,
+			coverContent: album.coverContent
+				? {
+						...album.coverContent,
+						location: safeCover,
+						coverContent: safeCover,
+					}
+				: null,
+		});
+	}
+	return deduped;
+}
+
 export async function createAlbum({
 	albumName = null,
 }: { albumName?: string | null } = {}) {
-	return await fetchRest("/v2/albums", {
+	const res = await fetchRest("/v2/albums", {
 		method: "POST",
 		body: { albumName } satisfies AlbumNameRequest,
-	}).then((res) => res.jsonParsed(albumNameResponseSchema));
+	});
+	res.assertOk();
+	return res.jsonParsed(albumNameResponseSchema);
 }
 
 export async function renameAlbum({
@@ -133,10 +259,12 @@ export async function renameAlbum({
 	albumId: number;
 	albumName: string | null;
 }) {
-	return await fetchRest(`/v2/albums/${albumId}`, {
+	const res = await fetchRest(`/v2/albums/${albumId}`, {
 		method: "PUT",
 		body: { albumName } satisfies AlbumNameRequest,
-	}).then((res) => res.jsonParsed(albumNameResponseSchema));
+	});
+	res.assertOk();
+	return res.jsonParsed(albumNameResponseSchema);
 }
 
 export async function deleteAlbum({ albumId }: { albumId: number }) {

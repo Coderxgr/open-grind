@@ -4,7 +4,11 @@
 
 	import { Button } from "#lib/components/ui/button/index.ts";
 	import { Switch } from "#lib/components/ui/switch/index.ts";
-	import { downloadPrefs } from "#lib/downloads/album-downloads.svelte.ts";
+	import {
+		albumDownloadsStore,
+		downloadPrefs,
+	} from "#lib/downloads/album-downloads.svelte.ts";
+	import { formatSpeedPreset } from "#lib/downloads/download-error-labels.ts";
 	import {
 		type CustomFolderStatus,
 		getCustomDownloadFolder,
@@ -12,6 +16,7 @@
 		resetCustomDownloadFolder,
 	} from "#lib/downloads/download-native.ts";
 	import { t } from "#lib/i18n/index.ts";
+	import { SPEED_LIMIT_PRESETS } from "#lib/phase05/downloads.ts";
 
 	let {
 		canClearHistory,
@@ -128,6 +133,51 @@
 				</Button>
 			{/each}
 		</div>
+	</div>
+
+	<div class="flex flex-col gap-1.5 border-t border-border pt-3">
+		<p class="text-sm font-medium">
+			{t("settings.downloadManager.speedLimit")}
+		</p>
+		<div class="flex flex-wrap gap-2">
+			{#each SPEED_LIMIT_PRESETS as bps (bps)}
+				<Button
+					type="button"
+					size="sm"
+					variant={downloadPrefs.speedLimitBytesPerSec === bps
+						? "default"
+						: "secondary"}
+					onclick={() => albumDownloadsStore.setSpeedLimit(bps)}
+				>
+					{formatSpeedPreset(
+						bps,
+						t("settings.downloadManager.speedUnlimited"),
+					)}
+				</Button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+		<span class="text-sm">
+			{t("settings.downloadManager.backgroundDownloads")}
+		</span>
+		<Switch
+			checked={downloadPrefs.backgroundDownloads}
+			onCheckedChange={(v) => downloadPrefs.setBackgroundDownloads(v)}
+			aria-label={t("settings.downloadManager.backgroundDownloads")}
+		/>
+	</div>
+
+	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">
+		<span class="text-sm">
+			{t("settings.downloadManager.autoRecoverInterrupted")}
+		</span>
+		<Switch
+			checked={downloadPrefs.autoRecoverInterrupted}
+			onCheckedChange={(v) => downloadPrefs.setAutoRecoverInterrupted(v)}
+			aria-label={t("settings.downloadManager.autoRecoverInterrupted")}
+		/>
 	</div>
 
 	<div class="flex items-center justify-between gap-2 border-t border-border pt-3">

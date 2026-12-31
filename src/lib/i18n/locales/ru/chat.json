@@ -121,7 +121,12 @@
 			"actions": {
 				"send": "Отправить",
 				"share": "Открыть доступ",
+				"shareAlbum": "Поделиться альбомом",
+				"shareAlbumsCount_one": "Поделиться ({{count}})",
+				"shareAlbumsCount_few": "Поделиться ({{count}})",
+				"shareAlbumsCount_many": "Поделиться ({{count}})",
 				"unshare": "Закрыть доступ",
+				"stopSharing": "Закрыть доступ",
 				"sendLocation": "Отправить местоположение"
 			},
 			"media": {
@@ -138,6 +143,20 @@
 				"empty": {
 					"title": "Нет альбомов",
 					"description": "Альбомы, созданные вами, появятся здесь для того, чтобы поделиться ими."
+				},
+				"processing": "Обработка",
+				"shareFailed": "Не удалось поделиться альбомом",
+				"unshareFailed": "Не удалось закрыть доступ",
+				"expiry": {
+					"title": "Поделиться альбомом на…",
+					"oneDay": "На 24 часа",
+					"oneHour": "На 1 час",
+					"tenMinutes": "На 10 минут",
+					"once": "Один просмотр",
+					"indefinite": "Бессрочно"
+				},
+				"a11y": {
+					"expiryTrigger": "Срок доступа: {{duration}}"
 				}
 			},
 			"location": {
@@ -384,6 +403,10 @@
 			"toolbar": "Фильтры диалогов"
 		}
 	},
+	"inboxViews": {
+		"messages": "Сообщения",
+		"albums": "Альбомы"
+	},
 	"keyboardMedia": {
 		"errors": {
 			"readFailed": "Не удалось считать, что отправилось с клавиатуры",
@@ -400,5 +423,84 @@
 			}
 		},
 		"badge": "GIF"
+	},
+	"receivedMedia": {
+		"title": "Полученные медиа",
+		"open": "Полученные медиа",
+		"close": "Закрыть",
+		"refresh": "Обновить",
+		"select": "Выбрать",
+		"done": "Готово",
+		"selectAllEligible": "Выбрать все доступные",
+		"clearSelection": "Сбросить",
+		"downloadSelected": "Скачать выбранное",
+		"downloadAll": "Скачать всё",
+		"loadMore": "Загрузить ещё сообщения",
+		"loading": "Загрузка медиа…",
+		"refreshing": "Обновление…",
+		"tabs": {
+			"photos": "Фото",
+			"videos": "Видео",
+			"albums": "Альбомы"
+		},
+		"sort": {
+			"newest": "Сначала новые",
+			"oldest": "Сначала старые"
+		},
+		"counts": {
+			"selected_one": "Выбрано: {{count}}",
+			"selected_few": "Выбрано: {{count}}",
+			"selected_many": "Выбрано: {{count}}",
+			"loaded_one": "Загружено: {{count}}",
+			"loaded_few": "Загружено: {{count}}",
+			"loaded_many": "Загружено: {{count}}",
+			"loadedPartial_one": "Загружено: {{count}}+",
+			"loadedPartial_few": "Загружено: {{count}}+",
+			"loadedPartial_many": "Загружено: {{count}}+",
+			"items_one": "{{count}} элемент",
+			"items_few": "{{count}} элемента",
+			"items_many": "{{count}} элементов"
+		},
+		"badges": {
+			"fallback": "Из загруженных сообщений",
+			"unavailable": "Недоступно",
+			"video": "Видео",
+			"looping": "Повтор",
+			"sizeUnknown": "Размер неизвестен"
+		},
+		"empty": {
+			"photosTitle": "Нет полученных фото",
+			"photosDescription": "Здесь появятся обычные доступные фото из этого диалога.",
+			"videosTitle": "Нет полученных видео",
+			"videosDescription": "Здесь появятся неисчезающие видео из этого диалога.",
+			"albumsTitle": "Нет общих альбомов",
+			"albumsDescription": "Здесь появятся альбомы, которыми сейчас поделился этот профиль."
+		},
+		"errors": {
+			"loadFailed": "Не удалось загрузить медиа. Попробуйте снова.",
+			"authFailed": "Доступ к медиа этого диалога больше не разрешён.",
+			"unavailable": "Этот диалог больше недоступен.",
+			"retry": "Повторить"
+		},
+		"confirm": {
+			"title": "Подтвердить загрузку",
+			"description": "Проверьте доступные элементы перед добавлением в менеджер загрузок.",
+			"category": "Категория",
+			"eligible": "Доступные элементы",
+			"duplicates": "Пропущено дубликатов",
+			"unknownSizes": "Элементов с неизвестным размером",
+			"destination": "Сохраняется в выбранную папку загрузок Open Grind.",
+			"partialWarning": "Включены только уже загруженные элементы. Загрузите более старые сообщения для полной истории.",
+			"albumWarning": "Каждый общий альбом повторно проверяется перед постановкой в очередь.",
+			"confirm": "Добавить в очередь",
+			"cancel": "Отмена"
+		},
+		"results": {
+			"queued_one": "{{count}} элемент добавлен в менеджер загрузок",
+			"queued_few": "{{count}} элемента добавлено в менеджер загрузок",
+			"queued_many": "{{count}} элементов добавлено в менеджер загрузок",
+			"summary": "{{queued}} в очереди · {{skipped}} пропущено · {{restricted}} недоступно · {{failed}} ошибок",
+			"noneQueued": "Новых доступных элементов не добавлено"
+		}
 	}
 }

@@ -2,8 +2,11 @@ package org.opengrind.update
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -12,6 +15,7 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.opengrind.BuildConfig
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -53,6 +57,61 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
 			packageName == GOOGLE_OAUTH ||
 			packageName == RECAPTCHA ||
 			packageName == FCM
+
+	@Command
+	fun appInfo(invoke: Invoke) {
+		try {
+			val pm = activity.packageManager
+			val pkg = activity.packageName
+			val flags = PackageManager.GET_SIGNING_CERTIFICATES
+			val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+				pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+			} else {
+				@Suppress("DEPRECATION")
+				pm.getPackageInfo(pkg, flags)
+			}
+			val appInfo = info.applicationInfo
+			val isDebuggable = appInfo != null &&
+				(appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+			val signerSha256 = InstallProbe.soleSignerOf(info.signingInfo)
+			var totalApkBytes = 0L
+			var apkCount = 0
+			val sourceDir = appInfo?.sourceDir
+			if (!sourceDir.isNullOrBlank()) {
+				val baseFile = File(sourceDir)
+				if (baseFile.exists() && baseFile.isFile) {
+					totalApkBytes += baseFile.length()
+					apkCount += 1
+				}
+			}
+			val splitDirs = appInfo?.splitSourceDirs
+			if (splitDirs != null) {
+				for (split in splitDirs) {
+					val splitFile = File(split)
+					if (splitFile.exists() && splitFile.isFile) {
+						totalApkBytes += splitFile.length()
+						apkCount += 1
+					}
+				}
+			}
+			val isSplitApk = splitDirs != null && splitDirs.isNotEmpty()
+			invoke.resolve(
+				JSObject().apply {
+					put("packageName", pkg)
+					put("versionName", info.versionName)
+					put("versionCode", InstallProbe.versionCodeOf(info))
+					put("buildType", BuildConfig.BUILD_TYPE)
+					put("isDebuggable", isDebuggable)
+					put("signerSha256", signerSha256)
+					put("installedApkSizeBytes", if (apkCount > 0) totalApkBytes else null)
+					put("installedApkCount", apkCount)
+					put("isSplitApk", isSplitApk)
+				},
+			)
+		} catch (e: Exception) {
+			invoke.reject(e.message ?: "app-info-unavailable")
+		}
+	}
 
 	@Command
 	fun packageState(invoke: Invoke) {

@@ -713,6 +713,11 @@ pub async fn accounts_remove(
 	let removed_was_active =
 		reg.active_account_id.as_deref() == Some(local_id.as_str());
 
+	let removed_remote_id = reg
+		.accounts
+		.iter()
+		.find(|a| a.local_id == local_id)
+		.map(|a| a.remote_profile_id.clone());
 	delete_account_slots(&local_id);
 	reg.accounts.retain(|a| a.local_id != local_id);
 	if reg.pending_restore_account_id.as_deref() == Some(local_id.as_str()) {
@@ -720,6 +725,9 @@ pub async fn accounts_remove(
 	}
 
 	if !removed_was_active {
+		if let Some(remote_id) = removed_remote_id.as_deref() {
+			media.forget_account(remote_id).await;
+		}
 		write_registry(&app, &reg)?;
 		return Ok(RemoveAccountResult {
 			registry: reg,

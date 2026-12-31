@@ -13,7 +13,10 @@ import {
 import { lockedChatsStore } from "./locked-chats.svelte.ts";
 import { quickRepliesStore } from "./quick-replies.svelte.ts";
 
+export type InboxPrimarySection = "messages" | "albums";
+
 export class InboxPhase02Controller {
+	activeSection = $state<InboxPrimarySection>("messages");
 	activeView = $state<InboxBucket>("inbox");
 	batchProgress = $state<BatchProgress | null>(null);
 	batchSummary = $state<BatchSummary<string> | null>(null);
@@ -27,6 +30,7 @@ export class InboxPhase02Controller {
 		});
 		return () => {
 			this.batchController?.abort();
+			this.activeSection = "messages";
 			archiveChatsStore.clearForAccountSwitch();
 			void lockedChatsStore.clearForAccountSwitch();
 			quickRepliesStore.clearForAccountSwitch();
@@ -37,6 +41,7 @@ export class InboxPhase02Controller {
 		this.batchController?.abort();
 		onClearSelection();
 		if (this.activeView === "locked") this.activeView = "inbox";
+		if (this.activeSection === "albums") this.activeSection = "messages";
 	}
 
 	destroy(): void {

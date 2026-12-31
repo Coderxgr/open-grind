@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -70,6 +71,7 @@ internal class SaveMediaArgs {
 	lateinit var tempPath: String
 	lateinit var displayName: String
 	lateinit var mimeType: String
+	var category: String? = null
 }
 
 @InvokeArg
@@ -84,6 +86,15 @@ internal class DownloadNotifyArgs {
 	lateinit var state: String
 	var received: Long = 0L
 	var total: Long? = null
+	var enabled: Boolean = true
+}
+
+@InvokeArg
+internal class DownloadServiceSyncArgs {
+	var activeCount: Int = 0
+	var pausedCount: Int = 0
+	var queuedCount: Int = 0
+	var speedBps: Long = 0L
 	var enabled: Boolean = true
 }
 
@@ -455,6 +466,53 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 		}
 	}
 
+	private fun sanitizeDownloadCategory(raw: String?): String = when (raw?.trim()) {
+		"Photos", "Videos", "Albums", "GIFs", "Audio", "Backups" -> raw.trim()
+		else -> "Albums"
+	}
+
+	private fun openGrindLegacyRoot(): File {
+		@Suppress("DEPRECATION")
+		return File(
+			Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+			"OpenGrind",
+		)
+	}
+
+	private fun resolveAuthorizedLegacyFile(uri: Uri): File? {
+		val root = runCatching { openGrindLegacyRoot().canonicalFile }.getOrNull() ?: return null
+		val candidate: File? = when (uri.scheme) {
+			"file" -> uri.path?.let { File(it) }
+			"content" -> {
+				val expectedAuthority = "${activity.packageName}.fileprovider"
+				if (uri.authority != expectedAuthority) return null
+				val segments = uri.pathSegments
+				if (segments.size < 2 || segments[0] != "opengrind_downloads") return null
+				val rel = segments.drop(1).joinToString(File.separator)
+				if (rel.contains("..") || rel.contains('\u0000')) return null
+				File(root, rel)
+			}
+			else -> null
+		}
+		val canonical = runCatching { candidate?.canonicalFile }.getOrNull() ?: return null
+		if (!canonical.path.startsWith(root.path + File.separator)) return null
+		if (!canonical.isFile) return null
+		return canonical
+	}
+
+	private fun providerUriForLegacyFile(file: File): Uri {
+		val root = openGrindLegacyRoot().canonicalFile
+		val canonical = file.canonicalFile
+		if (!canonical.path.startsWith(root.path + File.separator)) {
+			throw IllegalStateException("storage-write-failed")
+		}
+		return FileProvider.getUriForFile(
+			activity,
+			"${activity.packageName}.fileprovider",
+			canonical,
+		)
+	}
+
 	@Command
 	fun saveMediaToDownloads(invoke: Invoke) {
 		val args = invoke.parseArgs(SaveMediaArgs::class.java)
@@ -464,6 +522,9 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 			return
 		}
 		val mime = args.mimeType.trim().ifEmpty { "application/octet-stream" }
+		val safeCategory = sanitizeDownloadCategory(args.category)
+		val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/OpenGrind/$safeCategory"
+		val destLabel = "Download/OpenGrind/$safeCategory/"
 		Thread {
 			val source = File(args.tempPath)
 			try {
@@ -496,7 +557,7 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 					val values = ContentValues().apply {
 						put(MediaStore.MediaColumns.DISPLAY_NAME, rawName)
 						put(MediaStore.MediaColumns.MIME_TYPE, mime)
-						put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/OpenGrind/Albums")
+						put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
 						put(MediaStore.MediaColumns.IS_PENDING, 1)
 					}
 					val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -550,15 +611,19 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 							put("displayName", finalName)
 							put("sizeBytes", sizeBytes)
 							put("destinationKind", "default")
-							put("destinationLabel", "Download/OpenGrind/Albums/")
+							put("destinationLabel", destLabel)
 						},
 					)
 				} else {
-					@Suppress("DEPRECATION")
-					val dir = File(
-						Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-						"OpenGrind/Albums",
-					)
+					val hasLegacyWrite = ContextCompat.checkSelfPermission(
+						activity,
+						Manifest.permission.WRITE_EXTERNAL_STORAGE,
+					) == PackageManager.PERMISSION_GRANTED
+					if (!hasLegacyWrite) {
+						invoke.reject("legacy-storage-permission-required")
+						return@Thread
+					}
+					val dir = File(openGrindLegacyRoot(), safeCategory)
 					if (!dir.exists() && !dir.mkdirs()) {
 						throw IllegalStateException("downloads-dir-unavailable")
 					}
@@ -597,13 +662,14 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 						runCatching { tmp.delete() }
 						throw e
 					}
+					val contentUri = providerUriForLegacyFile(dest)
 					invoke.resolve(
 						JSObject().apply {
-							put("fileUri", Uri.fromFile(dest).toString())
+							put("fileUri", contentUri.toString())
 							put("displayName", dest.name)
 							put("sizeBytes", sizeBytes)
 							put("destinationKind", "default")
-							put("destinationLabel", "Download/OpenGrind/Albums/")
+							put("destinationLabel", destLabel)
 						},
 					)
 				}
@@ -633,12 +699,46 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 	fun openDownloadedFile(invoke: Invoke) {
 		val args = invoke.parseArgs(MediaUriArgs::class.java)
 		val parsed = runCatching { Uri.parse(args.uri) }.getOrNull()
-		if (parsed == null || parsed.scheme != "content") {
+		if (parsed == null) {
 			invoke.reject("invalid-uri")
 			return
 		}
+		val resolvedUri: Uri = when {
+			parsed.scheme == "file" -> {
+				val legacy = resolveAuthorizedLegacyFile(parsed)
+				if (legacy == null) {
+					invoke.reject("invalid-uri")
+					return
+				}
+				runCatching { providerUriForLegacyFile(legacy) }.getOrElse {
+					invoke.reject("invalid-uri")
+					return
+				}
+			}
+			parsed.scheme == "content" && parsed.authority == "${activity.packageName}.fileprovider" -> {
+				if (resolveAuthorizedLegacyFile(parsed) == null) {
+					invoke.reject("invalid-uri")
+					return
+				}
+				parsed
+			}
+			parsed.scheme == "content" -> {
+				val customTree = SecurityStore.customDownloadTreeUri(activity)
+				val isMediaStore = parsed.authority == MediaStore.AUTHORITY
+				val isCustomTree = !customTree.isNullOrBlank() && parsed.authority == runCatching { Uri.parse(customTree).authority }.getOrNull()
+				if (!isMediaStore && !isCustomTree) {
+					invoke.reject("invalid-uri")
+					return
+				}
+				parsed
+			}
+			else -> {
+				invoke.reject("invalid-uri")
+				return
+			}
+		}
 		val intent = Intent(Intent.ACTION_VIEW).apply {
-			setDataAndType(parsed, args.mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
+			setDataAndType(resolvedUri, args.mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
 			addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 		}
 		activity.runOnUiThread {
@@ -651,19 +751,31 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 	fun deleteDownloadedFile(invoke: Invoke) {
 		val args = invoke.parseArgs(MediaUriArgs::class.java)
 		val parsed = runCatching { Uri.parse(args.uri) }.getOrNull()
-		if (parsed == null || parsed.scheme != "content") {
+		if (parsed == null) {
 			invoke.reject("invalid-uri")
 			return
 		}
 		Thread {
 			val deleted = runCatching {
-				val customTree = SecurityStore.customDownloadTreeUri(activity)
-				if (parsed.authority == MediaStore.AUTHORITY) {
-					activity.contentResolver.delete(parsed, null, null) >= 0
-				} else if (!customTree.isNullOrBlank()) {
-					android.provider.DocumentsContract.deleteDocument(activity.contentResolver, parsed)
-				} else {
-					false
+				when {
+					parsed.scheme == "file" ||
+						(parsed.scheme == "content" && parsed.authority == "${activity.packageName}.fileprovider") -> {
+						val legacy = resolveAuthorizedLegacyFile(parsed) ?: return@runCatching false
+						legacy.delete()
+					}
+					parsed.scheme == "content" && parsed.authority == MediaStore.AUTHORITY -> {
+						activity.contentResolver.delete(parsed, null, null) >= 0
+					}
+					parsed.scheme == "content" -> {
+						val customTree = SecurityStore.customDownloadTreeUri(activity)
+						val treeAuthority = customTree?.let { runCatching { Uri.parse(it).authority }.getOrNull() }
+						if (!customTree.isNullOrBlank() && parsed.authority == treeAuthority) {
+							android.provider.DocumentsContract.deleteDocument(activity.contentResolver, parsed)
+						} else {
+							false
+						}
+					}
+					else -> false
 				}
 			}.getOrDefault(false)
 			if (deleted) invoke.resolve() else invoke.reject("delete-failed")
@@ -707,6 +819,20 @@ class SecurityPlugin(private val activity: Activity) : Plugin(activity) {
 			state = args.state,
 			received = args.received,
 			total = args.total,
+			enabled = args.enabled,
+		)
+		invoke.resolve()
+	}
+
+	@Command
+	fun syncDownloadService(invoke: Invoke) {
+		val args = invoke.parseArgs(DownloadServiceSyncArgs::class.java)
+		MediaDownloadService.sync(
+			context = activity,
+			activeCount = args.activeCount,
+			pausedCount = args.pausedCount,
+			queuedCount = args.queuedCount,
+			speedBps = args.speedBps,
 			enabled = args.enabled,
 		)
 		invoke.resolve()

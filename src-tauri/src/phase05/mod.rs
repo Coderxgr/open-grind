@@ -1,3 +1,5 @@
+mod engine;
+
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
@@ -12,7 +14,8 @@ use crate::chat_features::store::validate_profile_id;
 
 /// Bounded filesystem traversal limit for cache inspection (F27).
 pub const MAX_CACHE_SCAN_ENTRIES: usize = 2_000;
-pub const DOWNLOADS_SCHEMA_VERSION: u32 = 1;
+pub const DOWNLOADS_SCHEMA_VERSION: u32 = 2;
+pub const LEGACY_DOWNLOADS_SCHEMA_VERSION: u32 = 1;
 pub const MAX_DOWNLOAD_RECORDS: usize = 200;
 
 static PHASE05_LOCK: Mutex<()> = Mutex::new(());
@@ -23,6 +26,9 @@ fn exclusive() -> MutexGuard<'static, ()> {
 }
 
 fn is_active_file(path: &Path) -> bool {
+	if engine::is_active_part_file(path) {
+		return true;
+	}
 	let guard = ACTIVE_FILES.lock().unwrap_or_else(PoisonError::into_inner);
 	guard.as_ref().is_some_and(|set| set.contains(path))
 }
@@ -364,6 +370,28 @@ pub struct DownloadRecord {
 	pub destination_label: Option<String>,
 	#[serde(default)]
 	pub media_kind: Option<String>,
+	#[serde(default)]
+	pub priority: Option<String>,
+	#[serde(default)]
+	pub pause_reason: Option<String>,
+	#[serde(default)]
+	pub expected_total_bytes: Option<u64>,
+	#[serde(default)]
+	pub representation_validator: Option<String>,
+	#[serde(default)]
+	pub partial_file_ref: Option<String>,
+	#[serde(default)]
+	pub partial_sha256: Option<String>,
+	#[serde(default)]
+	pub resume_mode: Option<String>,
+	#[serde(default)]
+	pub next_retry_at: Option<i64>,
+	#[serde(default)]
+	pub download_origin: Option<String>,
+	#[serde(default)]
+	pub failure_class: Option<String>,
+	#[serde(default)]
+	pub needs_source_refresh: Option<bool>,
 	pub created_at: i64,
 	pub updated_at: i64,
 }
@@ -407,14 +435,16 @@ pub async fn downloads_meta_load(
 			let parsed =
 				match serde_json::from_slice::<DownloadsManifest>(&bytes) {
 					Ok(m)
-						if m.version == DOWNLOADS_SCHEMA_VERSION
+						if (m.version == DOWNLOADS_SCHEMA_VERSION
+							|| m.version == LEGACY_DOWNLOADS_SCHEMA_VERSION)
 							&& m.profile_id == profile_id =>
 					{
 						m
 					}
 					_ => return Ok(DownloadsManifest::empty(&profile_id)),
 				};
-			// On process restart, any interrupted active download recovers safely to PAUSED.
+			// Reconcile interrupted active downloads safely to PAUSED without
+			// resurrecting stale signed URLs or overwriting user-paused state.
 			let items = parsed
 				.items
 				.into_iter()
@@ -423,10 +453,27 @@ pub async fn downloads_meta_load(
 					if matches!(
 						item.state.as_str(),
 						"CONNECTING"
-							| "DOWNLOADING" | "PAUSING"
-							| "VERIFYING" | "FINALIZING"
+							| "RESOLVING_SOURCE"
+							| "WAITING_FOR_NETWORK"
+							| "DOWNLOADING"
+							| "PAUSING"
+							| "RETRY_WAIT"
+							| "VERIFYING"
+							| "FINALIZING"
+							| "EXPORTING"
 					) {
 						item.state = "PAUSED".to_owned();
+						if item.pause_reason.is_none() {
+							item.pause_reason = Some("restart".to_owned());
+						}
+						item.needs_source_refresh = Some(true);
+					} else if item.state == "PAUSED"
+						&& item.pause_reason.is_none()
+					{
+						item.pause_reason = Some("user".to_owned());
+					}
+					if item.priority.is_none() {
+						item.priority = Some("NORMAL".to_owned());
 					}
 					item
 				})
@@ -478,6 +525,7 @@ const DOWNLOAD_PROGRESS_INTERVAL_MS: u128 = 220;
 static CANCELLED_DOWNLOADS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn mark_download_cancelled(task_id: &str) {
+	engine::mark_cancelled(task_id);
 	let mut guard = CANCELLED_DOWNLOADS
 		.lock()
 		.unwrap_or_else(PoisonError::into_inner);
@@ -487,6 +535,7 @@ fn mark_download_cancelled(task_id: &str) {
 }
 
 fn clear_download_cancelled(task_id: &str) {
+	engine::clear_cancelled(task_id);
 	let mut guard = CANCELLED_DOWNLOADS
 		.lock()
 		.unwrap_or_else(PoisonError::into_inner);
@@ -496,6 +545,9 @@ fn clear_download_cancelled(task_id: &str) {
 }
 
 fn is_download_cancelled(task_id: &str) -> bool {
+	if engine::is_cancelled(task_id) {
+		return true;
+	}
 	let guard = CANCELLED_DOWNLOADS
 		.lock()
 		.unwrap_or_else(PoisonError::into_inner);
@@ -522,32 +574,36 @@ pub struct SavedAlbumMediaResult {
 	pub sha256: String,
 	pub destination_kind: String,
 	pub destination_label: String,
+	#[serde(default)]
+	pub outcome: String,
+	#[serde(default)]
+	pub paused_bytes: Option<u64>,
+	#[serde(default)]
+	pub total_bytes: Option<u64>,
+	#[serde(default)]
+	pub resumed_from_offset: u64,
+	#[serde(default)]
+	pub supports_range: bool,
+	#[serde(default)]
+	pub server_accepts_ranges: bool,
+	#[serde(default)]
+	pub resume_mode: Option<String>,
+	#[serde(default)]
+	pub partial_sha256: Option<String>,
+	#[serde(default)]
+	pub representation_validator: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartialReconcileResult {
+	pub exists: bool,
+	pub length_bytes: u64,
+	pub matches_expected: bool,
 }
 
 fn cleanup_stale_part_files(tmp_dir: &Path) {
-	let Ok(entries) = fs::read_dir(tmp_dir) else {
-		return;
-	};
-	let cutoff = std::time::Duration::from_secs(3_600);
-	let now = std::time::SystemTime::now();
-	for entry in entries.flatten() {
-		let path = entry.path();
-		if path.extension().and_then(|e| e.to_str()) != Some("part") {
-			continue;
-		}
-		if let Ok(meta) = fs::symlink_metadata(&path) {
-			if meta.file_type().is_file() {
-				let stale = meta
-					.modified()
-					.ok()
-					.and_then(|m| now.duration_since(m).ok())
-					.is_some_and(|age| age > cutoff);
-				if stale {
-					let _ = fs::remove_file(&path);
-				}
-			}
-		}
-	}
+	engine::enforce_partial_retention(tmp_dir);
 }
 
 fn is_url_signature_expired(url: &str) -> bool {
@@ -767,6 +823,40 @@ fn has_expected_media_signature(mime_type: &str, head: &[u8]) -> bool {
 	}
 }
 
+fn resolve_download_category(
+	hint: Option<&str>,
+	effective_mime: &str,
+	is_video: bool,
+) -> &'static str {
+	let mime = normalize_mime(effective_mime);
+	if mime == "image/gif" {
+		return "GIFs";
+	}
+	if mime.starts_with("audio/") {
+		return "Audio";
+	}
+	match hint.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+		Some("album") | Some("albums") => "Albums",
+		Some("gif") | Some("gifs") => "GIFs",
+		Some("audio") | Some("voice") => "Audio",
+		Some("video") | Some("videos") => "Videos",
+		Some("photo") | Some("photos") | Some("image") | Some("images") => {
+			if is_video || mime.starts_with("video/") {
+				"Videos"
+			} else {
+				"Photos"
+			}
+		}
+		_ => {
+			if is_video || mime.starts_with("video/") {
+				"Videos"
+			} else {
+				"Photos"
+			}
+		}
+	}
+}
+
 fn log_download_diagnostic(
 	task_id: Option<&str>,
 	raw_url: &str,
@@ -784,10 +874,9 @@ fn log_download_diagnostic(
 	let status = http_status.unwrap_or(0);
 	#[cfg(debug_assertions)]
 	eprintln!(
-		"[downloads] task={} category={} host={} host_class={} has_query={} is_video={} status={} code={}",
+		"[downloads] task={} category={} host_class={} has_query={} is_video={} status={} code={}",
 		task_id.unwrap_or("none"),
 		category,
-		parsed_host,
 		hclass,
 		has_query,
 		is_video,
@@ -919,18 +1008,134 @@ pub async fn album_media_cancel_download(
 	let clean = task_id.trim();
 	if !clean.is_empty() && clean.len() <= 128 {
 		mark_download_cancelled(clean);
+		engine::clear_paused(clean);
 	}
 	Ok(())
 }
 
-/// Streams authorized album/profile/chat media through Open Grind's existing
-/// `GrindrClient::stream_media` (reusing the official TLS fingerprint, trusted
-/// origin redirect policy, and authorized headers) directly into a bounded
-/// `.part` temp file inside `app_cache_dir/downloads_tmp`, emitting live
-/// `CONNECTING` -> `DOWNLOADING` -> `FINALIZING` progress events, enforcing a
-/// 30s initial response timeout and 30s per-chunk stall timeout without a short
-/// total transfer deadline, computing incremental SHA-256, and exporting to
-/// Android Scoped Storage (`Download/OpenGrind/Albums/`).
+#[tauri::command]
+pub async fn album_media_pause_download(
+	task_id: String,
+) -> Result<(), String> {
+	let clean = task_id.trim();
+	if !clean.is_empty() && clean.len() <= 128 {
+		engine::mark_paused(clean);
+	}
+	Ok(())
+}
+
+#[tauri::command]
+pub async fn album_media_set_speed_limit(
+	bytes_per_second: u64,
+) -> Result<(), String> {
+	// 0 = unlimited; cap sanity max at 1 GiB/s.
+	let clamped = bytes_per_second.min(1024 * 1024 * 1024);
+	engine::rate_limiter().set_limit(clamped);
+	Ok(())
+}
+
+#[tauri::command]
+pub async fn download_reconcile_partial(
+	app: AppHandle,
+	task_id: String,
+	expected_bytes: Option<u64>,
+) -> Result<PartialReconcileResult, String> {
+	let tmp_dir = app
+		.path()
+		.app_cache_dir()
+		.map_err(|_| "storage-unavailable".to_owned())?
+		.join("downloads_tmp");
+	let path = engine::opaque_part_path(&tmp_dir, &task_id)
+		.map_err(|e| e.to_owned())?;
+	let Ok(meta) = fs::symlink_metadata(&path) else {
+		return Ok(PartialReconcileResult {
+			exists: false,
+			length_bytes: 0,
+			matches_expected: false,
+		});
+	};
+	if !meta.file_type().is_file() {
+		return Ok(PartialReconcileResult {
+			exists: false,
+			length_bytes: 0,
+			matches_expected: false,
+		});
+	}
+	let len = meta.len();
+	let matches = expected_bytes.is_none_or(|exp| exp == len);
+	Ok(PartialReconcileResult {
+		exists: len > 0,
+		length_bytes: len,
+		matches_expected: matches,
+	})
+}
+
+#[tauri::command]
+pub async fn download_cleanup_partial(
+	app: AppHandle,
+	task_id: String,
+) -> Result<(), String> {
+	let tmp_dir = app
+		.path()
+		.app_cache_dir()
+		.map_err(|_| "storage-unavailable".to_owned())?
+		.join("downloads_tmp");
+	if let Ok(path) = engine::opaque_part_path(&tmp_dir, &task_id) {
+		if !engine::is_active_part_file(&path) {
+			let _ = fs::remove_file(&path);
+		}
+	}
+	Ok(())
+}
+
+#[tauri::command]
+pub async fn download_service_sync(
+	app: AppHandle,
+	active_count: u32,
+	paused_count: u32,
+	queued_count: u32,
+	speed_bps: u64,
+	enabled: bool,
+) -> Result<(), String> {
+	crate::security::sync_download_service(
+		&app,
+		active_count,
+		paused_count,
+		queued_count,
+		speed_bps,
+		enabled,
+	)
+	.await
+	.map_err(|e| e.code)
+}
+
+enum TransferOutcome {
+	Completed {
+		size_bytes: u64,
+		sha256: String,
+		effective_mime: String,
+		resumed_from_offset: u64,
+		supports_range: bool,
+		server_accepts_ranges: bool,
+		resume_mode: String,
+		validator: Option<String>,
+	},
+	Paused {
+		paused_bytes: u64,
+		total_bytes: Option<u64>,
+		partial_sha256: Option<String>,
+		supports_range: bool,
+		server_accepts_ranges: bool,
+		validator: Option<String>,
+	},
+}
+
+/// Streams authorized media through `GrindrClient::stream_media` with genuine
+/// Pause/Resume, validated HTTP Range continuation (`206` / `200` / `416`),
+/// shared aggregate speed limiting (decoupled from network stall timeout),
+/// incremental SHA-256 (including rehashing existing partial bytes), and
+/// opaque job-scoped `.part` persistence inside `app_cache_dir/downloads_tmp`.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn album_media_save_to_device(
 	app: AppHandle,
@@ -940,6 +1145,11 @@ pub async fn album_media_save_to_device(
 	mime_type: String,
 	is_video: bool,
 	task_id: Option<String>,
+	media_category: Option<String>,
+	resume_from_part: Option<bool>,
+	expected_total_bytes: Option<u64>,
+	expected_representation: Option<String>,
+	expected_partial_sha256: Option<String>,
 ) -> Result<SavedAlbumMediaResult, String> {
 	use grindr::MediaFetcher;
 	use sha2::{Digest, Sha256};
@@ -962,8 +1172,9 @@ pub async fn album_media_save_to_device(
 	let safe_name = sanitize_filename(&display_name)?;
 	if let Some(ref tid) = active_task {
 		clear_download_cancelled(tid);
+		engine::clear_paused(tid);
 	}
-	emit_progress(&app, task_ref, "CONNECTING", 0, None, None);
+	emit_progress(&app, task_ref, "CONNECTING", 0, expected_total_bytes, None);
 
 	let tmp_dir = app
 		.path()
@@ -973,8 +1184,44 @@ pub async fn album_media_save_to_device(
 	fs::create_dir_all(&tmp_dir)
 		.map_err(|_| "storage-write-failed".to_owned())?;
 	cleanup_stale_part_files(&tmp_dir);
-	let temp_file =
-		tmp_dir.join(format!("{}-{safe_name}.part", uuid::Uuid::new_v4()));
+
+	let temp_file = match task_ref.and_then(|id| engine::opaque_part_path(&tmp_dir, id).ok()) {
+		Some(p) => p,
+		None => tmp_dir.join(format!("job-{}.part", uuid::Uuid::new_v4())),
+	};
+	let _active_guard = engine::ActivePartGuard::register(temp_file.clone());
+
+	// Task 029.1 FAIL-CLOSED POLICY:
+	// `grindr::MediaStream` (0.39.0+26.29.0.201849) does NOT expose strong ETag or
+	// If-Range headers. Partial byte continuation based solely on length+MIME is
+	// unsafe (same-length different-media risk) and MUST fail closed.
+	let want_resume = resume_from_part.unwrap_or(false);
+	let trusted_strong_etag =
+		engine::strong_etag_validator(expected_representation.as_deref());
+	let had_part_file = fs::symlink_metadata(&temp_file)
+		.ok()
+		.is_some_and(|m| m.file_type().is_file() && m.len() > 0);
+	let existing_offset = if want_resume && trusted_strong_etag.is_some() && had_part_file {
+		let actual_len = fs::symlink_metadata(&temp_file).map(|m| m.len()).unwrap_or(0);
+		match engine::verify_partial_checkpoint(
+			&temp_file,
+			actual_len,
+			expected_partial_sha256.as_deref(),
+		) {
+			engine::CheckpointVerification::Valid { length, .. } => length,
+			_ => {
+				let _ = fs::remove_file(&temp_file);
+				0
+			}
+		}
+	} else {
+		if want_resume && had_part_file {
+			// Discard unverified partial file so bytes from different media can never mix.
+			let _ = fs::remove_file(&temp_file);
+		}
+		0
+	};
+	let restarted_without_validator = want_resume && existing_offset == 0;
 
 	let is_audio = mime_type.to_ascii_lowercase().starts_with("audio/");
 	let fetcher = if is_video || is_audio {
@@ -983,11 +1230,12 @@ pub async fn album_media_save_to_device(
 		MediaFetcher::ImageLoader
 	};
 
-	let result: Result<(u64, String), String> = async {
-		// Fast path: reuse already-loaded in-memory media cache for photos when present.
-		if !is_video && !is_audio {
+	let result: Result<TransferOutcome, String> = async {
+		// Fast path: reuse account-scoped in-memory cache for fresh photo downloads.
+		if !is_video && !is_audio && existing_offset == 0 {
 			if let Some(cached) =
-				crate::media::cached_media_bytes(&app, &valid_url).await
+				crate::media::cached_media_bytes(&app, &valid_url, &profile_id)
+					.await
 			{
 				let len = cached.len() as u64;
 				let head_len = cached.len().min(32);
@@ -997,14 +1245,7 @@ pub async fn album_media_save_to_device(
 						&mime_type,
 						&cached[..head_len],
 					) {
-					emit_progress(
-						&app,
-						task_ref,
-						"DOWNLOADING",
-						0,
-						Some(len),
-						None,
-					);
+					emit_progress(&app, task_ref, "DOWNLOADING", 0, Some(len), None);
 					let mut file = fs::File::create(&temp_file)
 						.map_err(|_| "storage-write-failed".to_owned())?;
 					file.write_all(&cached).map_err(|e| {
@@ -1025,15 +1266,18 @@ pub async fn album_media_save_to_device(
 					for b in digest {
 						hex.push_str(&format!("{b:02x}"));
 					}
-					emit_progress(
-						&app,
-						task_ref,
-						"FINALIZING",
-						len,
-						Some(len),
-						None,
-					);
-					return Ok((len, hex));
+					let norm_mime = normalize_mime(&mime_type);
+					emit_progress(&app, task_ref, "FINALIZING", len, Some(len), None);
+					return Ok(TransferOutcome::Completed {
+						size_bytes: len,
+						sha256: hex,
+						effective_mime: norm_mime,
+						resumed_from_offset: 0,
+						supports_range: false,
+						server_accepts_ranges: false,
+						resume_mode: "cache".to_owned(),
+						validator: None,
+					});
 				}
 			}
 		}
@@ -1041,20 +1285,144 @@ pub async fn album_media_save_to_device(
 		if task_ref.is_some_and(is_download_cancelled) {
 			return Err("cancelled".to_owned());
 		}
+		if task_ref.is_some_and(engine::is_paused) {
+			let partial_sha = if existing_offset > 0 {
+				engine::rehash_partial_file(&temp_file)
+					.ok()
+					.map(|(_, h, _)| engine::digest_hex_of_hasher(h))
+			} else {
+				None
+			};
+			return Ok(TransferOutcome::Paused {
+				paused_bytes: existing_offset,
+				total_bytes: expected_total_bytes,
+				partial_sha256: partial_sha,
+				supports_range: false,
+				server_accepts_ranges: false,
+				validator: trusted_strong_etag.clone(),
+			});
+		}
+
+		let range_header = if existing_offset > 0 {
+			Some(format!("bytes={existing_offset}-"))
+		} else {
+			None
+		};
 
 		let opened = tokio::time::timeout(
 			Duration::from_secs(DOWNLOAD_INITIAL_TIMEOUT_SECS),
-			crate::media::open_download_stream(&app, &valid_url, fetcher),
+			crate::media::open_download_stream(
+				&app,
+				&valid_url,
+				fetcher,
+				range_header.as_deref(),
+			),
 		)
 		.await
 		.map_err(|_| "timeout".to_owned())?;
 		let (_permit, mut stream) = opened.map_err(|e| {
 			let code = classify_fetch_error(e, &valid_url);
-			log_download_diagnostic(
-				task_ref, &valid_url, is_video, None, &code,
-			);
+			log_download_diagnostic(task_ref, &valid_url, is_video, None, &code);
 			code
 		})?;
+
+		let server_accepts_ranges = stream
+			.accept_ranges
+			.as_deref()
+			.is_some_and(|v| v.to_ascii_lowercase().contains("bytes"))
+			|| stream.status == 206;
+		// `grindr::MediaStream` exposes no strong ETag header -> cannot guarantee
+		// safe byte-range continuation across requests.
+		let response_strong_etag: Option<&str> = None;
+		let supports_range = false;
+
+	let mut append_offset = 0u64;
+	let mut restart_without_range = false;
+	let mut restarted_from_200 = false;
+		let mut total: Option<u64> = stream.content_length;
+		let effective_mime = effective_mime_for_signature(
+			&mime_type,
+			stream.content_type.as_deref(),
+		);
+
+		if existing_offset > 0 {
+			match engine::evaluate_range_response_strict(
+				stream.status,
+				existing_offset,
+				stream.content_range.as_deref(),
+				expected_total_bytes,
+				trusted_strong_etag.as_deref(),
+				response_strong_etag,
+				None,
+				&effective_mime,
+				false,
+			) {
+				engine::RangeOutcome::Append { start, total: cr_total } => {
+					append_offset = start;
+					total = cr_total
+						.or_else(|| stream.content_length.map(|cl| cl + start))
+						.or(expected_total_bytes);
+				}
+				engine::RangeOutcome::ReconcileComplete => {
+					match engine::verify_partial_checkpoint(
+						&temp_file,
+						existing_offset,
+						expected_partial_sha256.as_deref(),
+					) {
+						engine::CheckpointVerification::Valid { length, sha256_hex } => {
+							return Ok(TransferOutcome::Completed {
+								size_bytes: length,
+								sha256: sha256_hex,
+								effective_mime,
+								resumed_from_offset: length,
+								supports_range: true,
+								server_accepts_ranges,
+								resume_mode: "range".to_owned(),
+								validator: trusted_strong_etag.clone(),
+							});
+						}
+						_ => restart_without_range = true,
+					}
+				}
+				engine::RangeOutcome::Restart { .. } => {
+					if stream.status == 200 {
+						append_offset = 0;
+						total = stream.content_length;
+						restarted_from_200 = true;
+					} else {
+						restart_without_range = true;
+					}
+				}
+				engine::RangeOutcome::Fail { reason } => {
+					log_download_diagnostic(
+						task_ref,
+						&valid_url,
+						is_video,
+						Some(stream.status),
+						reason,
+					);
+					return Err(reason.to_owned());
+				}
+			}
+		}
+
+		if restart_without_range {
+			let _ = fs::remove_file(&temp_file);
+			let reopened = tokio::time::timeout(
+				Duration::from_secs(DOWNLOAD_INITIAL_TIMEOUT_SECS),
+				crate::media::open_download_stream(&app, &valid_url, fetcher, None),
+			)
+			.await
+			.map_err(|_| "timeout".to_owned())?;
+			let (_p2, s2) = reopened.map_err(|e| {
+				let code = classify_fetch_error(e, &valid_url);
+				log_download_diagnostic(task_ref, &valid_url, is_video, None, &code);
+				code
+			})?;
+			stream = s2;
+			append_offset = 0;
+			total = stream.content_length;
+		}
 
 		if let Some(code) = classify_http_status(stream.status, &valid_url) {
 			log_download_diagnostic(
@@ -1078,12 +1446,6 @@ pub async fn album_media_save_to_device(
 			return Err("unexpected-content-type".to_owned());
 		}
 
-		let effective_mime = effective_mime_for_signature(
-			&mime_type,
-			stream.content_type.as_deref(),
-		);
-
-		let total = stream.content_length;
 		if total.is_some_and(|n| n > MAX_ALBUM_DOWNLOAD_BYTES) {
 			return Err("media-too-large".to_owned());
 		}
@@ -1091,20 +1453,60 @@ pub async fn album_media_save_to_device(
 			return Err("cancelled".to_owned());
 		}
 
-		emit_progress(&app, task_ref, "DOWNLOADING", 0, total, None);
+		let (mut file, mut hasher, mut header_bytes, mut signature_checked, mut received) =
+			if append_offset > 0 {
+				let (disk_len, h, head) = engine::rehash_partial_file(&temp_file)
+					.map_err(|_| "storage-read-failed".to_owned())?;
+				if disk_len != append_offset {
+					return Err("partial-length-mismatch".to_owned());
+				}
+				let f = fs::OpenOptions::new()
+					.append(true)
+					.open(&temp_file)
+					.map_err(|_| "storage-write-failed".to_owned())?;
+				let checked = head.len() >= 12;
+				if checked && !has_expected_media_signature(&effective_mime, &head) {
+					return Err("file-integrity-failed".to_owned());
+				}
+				(f, h, head, checked, disk_len)
+			} else {
+				let f = fs::File::create(&temp_file)
+					.map_err(|_| "storage-write-failed".to_owned())?;
+				(f, Sha256::new(), Vec::with_capacity(32), false, 0u64)
+			};
 
-		let mut file = fs::File::create(&temp_file)
-			.map_err(|_| "storage-write-failed".to_owned())?;
-		let mut hasher = Sha256::new();
-		let mut header_bytes = Vec::with_capacity(32);
-		let mut signature_checked = false;
-		let mut received = 0u64;
+		let resume_mode = if append_offset > 0 {
+			"range".to_owned()
+		} else if restarted_from_200 {
+			"restart-server-ignored-range".to_owned()
+		} else if restarted_without_validator || restart_without_range {
+			"restart-no-strong-validator".to_owned()
+		} else {
+			"fresh".to_owned()
+		};
+		emit_progress(&app, task_ref, "DOWNLOADING", received, total, None);
+
 		let started = Instant::now();
+		let initial_received = received;
 		let mut last_emit = Instant::now();
 
 		loop {
 			if task_ref.is_some_and(is_download_cancelled) {
 				return Err("cancelled".to_owned());
+			}
+			if task_ref.is_some_and(engine::is_paused) {
+				file.sync_all()
+					.map_err(|_| "storage-write-failed".to_owned())?;
+				let partial_sha256 = Some(engine::digest_hex_of_hasher(hasher));
+				emit_progress(&app, task_ref, "PAUSED", received, total, None);
+				return Ok(TransferOutcome::Paused {
+					paused_bytes: received,
+					total_bytes: total,
+					partial_sha256,
+					supports_range,
+					server_accepts_ranges,
+					validator: None,
+				});
 			}
 			let next = tokio::time::timeout(
 				Duration::from_secs(DOWNLOAD_STALL_TIMEOUT_SECS),
@@ -1160,23 +1562,35 @@ pub async fn album_media_save_to_device(
 					"storage-write-failed".to_owned()
 				}
 			})?;
-			if last_emit.elapsed().as_millis() >= DOWNLOAD_PROGRESS_INTERVAL_MS
-			{
+			// Pace aggregate throughput OUTSIDE network stall timeout so rate
+			// limiting never triggers false stall errors.
+			if !engine::rate_limiter().acquire(chunk.len(), task_ref).await {
+				if task_ref.is_some_and(is_download_cancelled) {
+					return Err("cancelled".to_owned());
+				}
+				file.sync_all()
+					.map_err(|_| "storage-write-failed".to_owned())?;
+				let partial_sha256 = Some(engine::digest_hex_of_hasher(hasher));
+				emit_progress(&app, task_ref, "PAUSED", received, total, None);
+				return Ok(TransferOutcome::Paused {
+					paused_bytes: received,
+					total_bytes: total,
+					partial_sha256,
+					supports_range,
+					server_accepts_ranges,
+					validator: None,
+				});
+			}
+			if last_emit.elapsed().as_millis() >= DOWNLOAD_PROGRESS_INTERVAL_MS {
 				last_emit = Instant::now();
 				let elapsed = started.elapsed().as_secs_f64();
+				let session_bytes = received.saturating_sub(initial_received);
 				let bps = if elapsed >= 0.1 {
-					Some((received as f64 / elapsed) as u64)
+					Some((session_bytes as f64 / elapsed) as u64)
 				} else {
 					None
 				};
-				emit_progress(
-					&app,
-					task_ref,
-					"DOWNLOADING",
-					received,
-					total,
-					bps,
-				);
+				emit_progress(&app, task_ref, "DOWNLOADING", received, total, bps);
 			}
 		}
 
@@ -1215,27 +1629,108 @@ pub async fn album_media_save_to_device(
 			total.or(Some(received)),
 			None,
 		);
-		Ok((received, hex))
+		Ok(TransferOutcome::Completed {
+			size_bytes: received,
+			sha256: hex,
+			effective_mime,
+			resumed_from_offset: append_offset,
+			supports_range,
+			server_accepts_ranges,
+			resume_mode,
+			validator: None,
+		})
 	}
 	.await;
 
 	if let Some(ref tid) = active_task {
 		clear_download_cancelled(tid);
+		engine::clear_paused(tid);
 	}
 
-	let (size_bytes, sha256) = match result {
-		Ok(ok) => ok,
-		Err(err) => {
-			let _ = fs::remove_file(&temp_file);
-			return Err(err);
-		}
-	};
+	let (
+		size_bytes,
+		sha256,
+		effective_mime,
+		resumed_from_offset,
+		supports_range,
+		server_accepts_ranges,
+		resume_mode,
+		validator,
+	) = match result {
+			Ok(TransferOutcome::Paused {
+				paused_bytes,
+				total_bytes,
+				partial_sha256,
+				supports_range,
+				server_accepts_ranges,
+				validator,
+			}) => {
+				return Ok(SavedAlbumMediaResult {
+					file_uri: String::new(),
+					display_name: safe_name,
+					size_bytes: paused_bytes,
+					sha256: String::new(),
+					destination_kind: "partial".to_owned(),
+					destination_label: String::new(),
+					outcome: "paused".to_owned(),
+					paused_bytes: Some(paused_bytes),
+					total_bytes,
+					resumed_from_offset: existing_offset,
+					supports_range,
+					server_accepts_ranges,
+					resume_mode: Some(
+						if supports_range {
+							"range"
+						} else {
+							"restart-no-strong-validator"
+						}
+						.to_owned(),
+					),
+					partial_sha256,
+					representation_validator: validator,
+				});
+			}
+			Ok(TransferOutcome::Completed {
+				size_bytes,
+				sha256,
+				effective_mime,
+				resumed_from_offset,
+				supports_range,
+				server_accepts_ranges,
+				resume_mode,
+				validator,
+			}) => (
+				size_bytes,
+				sha256,
+				effective_mime,
+				resumed_from_offset,
+				supports_range,
+				server_accepts_ranges,
+				resume_mode,
+				validator,
+			),
+			Err(err) => {
+				let _ = fs::remove_file(&temp_file);
+				return Err(err);
+			}
+		};
+
+	let destination_category = resolve_download_category(
+		media_category.as_deref(),
+		&effective_mime,
+		is_video,
+	);
+	let default_label = format!("Download/OpenGrind/{destination_category}/");
 
 	let temp_str = temp_file.to_string_lossy().to_string();
 	#[cfg(target_os = "android")]
 	{
 		let saved = crate::security::save_media_to_downloads(
-			&app, &temp_str, &safe_name, &mime_type,
+			&app,
+			&temp_str,
+			&safe_name,
+			&mime_type,
+			destination_category,
 		)
 		.await;
 		let _ = fs::remove_file(&temp_file);
@@ -1258,7 +1753,7 @@ pub async fn album_media_save_to_device(
 		let destination_label = value
 			.get("destinationLabel")
 			.and_then(|v| v.as_str())
-			.unwrap_or("Download/OpenGrind/Albums/")
+			.unwrap_or(&default_label)
 			.to_owned();
 		return Ok(SavedAlbumMediaResult {
 			file_uri,
@@ -1267,6 +1762,15 @@ pub async fn album_media_save_to_device(
 			sha256,
 			destination_kind,
 			destination_label,
+			outcome: "completed".to_owned(),
+			paused_bytes: None,
+			total_bytes: Some(size_bytes),
+			resumed_from_offset,
+			supports_range,
+			server_accepts_ranges,
+			resume_mode: Some(resume_mode),
+			partial_sha256: None,
+			representation_validator: validator,
 		});
 	}
 	#[cfg(not(target_os = "android"))]
@@ -1276,7 +1780,7 @@ pub async fn album_media_save_to_device(
 		let dest_dir = data_dir(&app)
 			.map_err(|_| "storage-unavailable".to_owned())?
 			.join("downloads")
-			.join("albums");
+			.join(destination_category.to_ascii_lowercase());
 		fs::create_dir_all(&dest_dir)
 			.map_err(|_| "storage-write-failed".to_owned())?;
 		let dest = dest_dir.join(&safe_name);
@@ -1294,7 +1798,16 @@ pub async fn album_media_save_to_device(
 			size_bytes,
 			sha256,
 			destination_kind: "default".to_owned(),
-			destination_label: "Download/OpenGrind/Albums/".to_owned(),
+			destination_label: default_label,
+			outcome: "completed".to_owned(),
+			paused_bytes: None,
+			total_bytes: Some(size_bytes),
+			resumed_from_offset,
+			supports_range,
+			server_accepts_ranges,
+			resume_mode: Some(resume_mode),
+			partial_sha256: None,
+			representation_validator: validator,
 		})
 	}
 }
@@ -1378,9 +1891,208 @@ pub async fn download_notify_state(
 	.map_err(|e| e.code)
 }
 
+const MAX_BACKUP_FILE_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedBackupResult {
+	pub file_uri: String,
+	pub display_name: String,
+	pub size_bytes: u64,
+	pub destination_label: String,
+}
+
+/// Persists an already-encrypted backup JSON envelope atomically without
+/// relying on unreliable WebView `<a download>` blob URLs on Android.
+#[tauri::command]
+pub async fn backup_save_encrypted(
+	app: AppHandle,
+	filename: String,
+	contents: String,
+) -> Result<SavedBackupResult, String> {
+	let safe_name = sanitize_filename(&filename)?;
+	let lower = safe_name.to_ascii_lowercase();
+	if !lower.ends_with(".rgbackup.json") && !lower.ends_with(".json") {
+		return Err("invalid-backup-filename".to_owned());
+	}
+	let bytes = contents.as_bytes();
+	if bytes.is_empty() {
+		return Err("empty-backup".to_owned());
+	}
+	if bytes.len() > MAX_BACKUP_FILE_BYTES {
+		return Err("backup-too-large".to_owned());
+	}
+
+	let temp_dir = app
+		.path()
+		.app_cache_dir()
+		.map_err(|_| "storage-unavailable".to_owned())?
+		.join("backup-tmp");
+	fs::create_dir_all(&temp_dir)
+		.map_err(|_| "storage-write-failed".to_owned())?;
+	let temp_file = temp_dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
+	let write_res = fs::File::create(&temp_file).and_then(|mut f| {
+		f.write_all(bytes)?;
+		f.sync_all()
+	});
+	if write_res.is_err() {
+		let _ = fs::remove_file(&temp_file);
+		return Err("storage-write-failed".to_owned());
+	}
+
+	let size_bytes = bytes.len() as u64;
+	let temp_str = temp_file.to_string_lossy().to_string();
+
+	#[cfg(target_os = "android")]
+	{
+		let saved = crate::security::save_media_to_downloads(
+			&app,
+			&temp_str,
+			&safe_name,
+			"application/json",
+			"Backups",
+		)
+		.await;
+		let _ = fs::remove_file(&temp_file);
+		let value = saved.map_err(|e| e.code)?;
+		let file_uri = value
+			.get("fileUri")
+			.and_then(|v| v.as_str())
+			.unwrap_or_default()
+			.to_owned();
+		let display_name = value
+			.get("displayName")
+			.and_then(|v| v.as_str())
+			.unwrap_or(&safe_name)
+			.to_owned();
+		let destination_label = value
+			.get("destinationLabel")
+			.and_then(|v| v.as_str())
+			.unwrap_or("Download/OpenGrind/Backups/")
+			.to_owned();
+		return Ok(SavedBackupResult {
+			file_uri,
+			display_name,
+			size_bytes,
+			destination_label,
+		});
+	}
+
+	#[cfg(not(target_os = "android"))]
+	{
+		let _ = temp_str;
+		let dest_dir = data_dir(&app)
+			.map_err(|_| "storage-unavailable".to_owned())?
+			.join("backups");
+		fs::create_dir_all(&dest_dir)
+			.map_err(|_| "storage-write-failed".to_owned())?;
+		let dest = dest_dir.join(&safe_name);
+		let move_res = fs::rename(&temp_file, &dest).or_else(|_| {
+			fs::copy(&temp_file, &dest)
+				.and_then(|_| fs::remove_file(&temp_file))
+		});
+		if move_res.is_err() {
+			let _ = fs::remove_file(&temp_file);
+			return Err("storage-write-failed".to_owned());
+		}
+		Ok(SavedBackupResult {
+			file_uri: dest.to_string_lossy().to_string(),
+			display_name: safe_name,
+			size_bytes,
+			destination_label: dest_dir.to_string_lossy().to_string(),
+		})
+	}
+}
+
 const OFFICIAL_RELEASES_API: &str =
-	"https://git.opengrind.org/api/v1/repos/open-grind/open-grind/releases?limit=15";
+	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/releases?limit=15";
+const OFFICIAL_RAW_CARGO_LOCK_BASE: &str =
+	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/raw/src-tauri/Cargo.lock?ref=";
 const MAX_RELEASES_BODY_BYTES: usize = 1024 * 1024;
+const MAX_CARGO_LOCK_BYTES: usize = 512 * 1024;
+const ANDROID_DEBUG_DEV_SIGNER_SHA256: &str =
+	"8D1B291D6ADA552B0DE96B7ED5B34045ABB6191A32DD5C99D0A005A880A7AC5B";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeveloperAppInfo {
+	pub package_name: String,
+	pub version_name: String,
+	pub version_code: Option<i64>,
+	pub android_build_type: Option<String>,
+	pub rust_profile: String,
+	pub is_debuggable: Option<bool>,
+	pub signer_sha256: Option<String>,
+	pub signer_kind: String,
+	pub installed_apk_size_bytes: Option<u64>,
+	pub installed_apk_count: Option<u32>,
+	pub is_split_apk: Option<bool>,
+	pub grindr_version: String,
+}
+
+fn classify_signer_kind(signer_sha256: Option<&str>) -> String {
+	match signer_sha256.map(|s| s.to_ascii_uppercase()) {
+		Some(hex) if hex == ANDROID_DEBUG_DEV_SIGNER_SHA256 => {
+			"dev-signed".to_owned()
+		}
+		Some(_) => "signed".to_owned(),
+		None => "unavailable".to_owned(),
+	}
+}
+
+/// Returns native package/build/APK metadata combined with the exact Rust
+/// compilation profile and linked `grindr` crate compatibility version.
+#[tauri::command]
+pub fn developer_get_app_info(app: AppHandle) -> DeveloperAppInfo {
+	let rust_profile = if cfg!(debug_assertions) {
+		"debug".to_owned()
+	} else {
+		"release".to_owned()
+	};
+	let fallback_version = app.package_info().version.to_string();
+	let grindr_version = grindr::APP_VERSION.to_owned();
+
+	#[cfg(target_os = "android")]
+	{
+		if let Some(native) = crate::api::update::install::app_info(&app) {
+			let signer_kind =
+				classify_signer_kind(native.signer_sha256.as_deref());
+			return DeveloperAppInfo {
+				package_name: native.package_name,
+				version_name: native
+					.version_name
+					.filter(|v| !v.trim().is_empty())
+					.unwrap_or(fallback_version),
+				version_code: native.version_code,
+				android_build_type: native.build_type,
+				rust_profile,
+				is_debuggable: native.is_debuggable,
+				signer_sha256: native.signer_sha256,
+				signer_kind,
+				installed_apk_size_bytes: native.installed_apk_size_bytes,
+				installed_apk_count: native.installed_apk_count,
+				is_split_apk: native.is_split_apk,
+				grindr_version,
+			};
+		}
+	}
+
+	let _ = &classify_signer_kind;
+	DeveloperAppInfo {
+		package_name: app.config().identifier.clone(),
+		version_name: fallback_version,
+		version_code: app.config().bundle.android.version_code.map(i64::from),
+		android_build_type: None,
+		rust_profile,
+		is_debuggable: Some(cfg!(debug_assertions)),
+		signer_sha256: None,
+		signer_kind: "unavailable".to_owned(),
+		installed_apk_size_bytes: None,
+		installed_apk_count: None,
+		is_split_apk: None,
+		grindr_version,
+	}
+}
 
 #[derive(Debug, Deserialize)]
 struct ForgejoAsset {
@@ -1411,11 +2123,79 @@ pub struct OfficialReleaseSummary {
 	pub html_url: String,
 	pub apk_name: Option<String>,
 	pub apk_size_bytes: Option<u64>,
+	pub apk_is_arm64: bool,
 	pub apk_download_url: Option<String>,
+	pub grindr_version: Option<String>,
+	pub release_source: String,
 }
 
-/// Fetches verified public release metadata from the official Open Grind
-/// Forgejo repository (`https://git.opengrind.org/open-grind/open-grind/releases`).
+fn is_safe_git_tag(tag: &str) -> bool {
+	!tag.is_empty()
+		&& tag.len() <= 64
+		&& tag
+			.chars()
+			.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+/// Extracts the exact Grindr app compatibility version from the `grindr`
+/// package entry's SemVer build metadata (`version = "0.39.0+26.29.0.201849"`).
+/// Returns `None` if no verified `+build` metadata is present so the UI never
+/// confuses the Rust crate version with the Grindr compatibility version.
+fn extract_grindr_compat_from_cargo_lock(lock_text: &str) -> Option<String> {
+	let mut in_grindr_pkg = false;
+	for raw in lock_text.lines() {
+		let line = raw.trim();
+		if line == "[[package]]" {
+			in_grindr_pkg = false;
+			continue;
+		}
+		if line == r#"name = "grindr""# {
+			in_grindr_pkg = true;
+			continue;
+		}
+		if in_grindr_pkg {
+			if let Some(rest) = line.strip_prefix("version = \"") {
+				if let Some(ver) = rest.strip_suffix('"') {
+					let compat = ver.split_once('+').map(|(_, b)| b.trim())?;
+					if !compat.is_empty()
+						&& compat.chars().all(|c| {
+							c.is_ascii_alphanumeric() || matches!(c, '.' | '-')
+						}) {
+						return Some(compat.to_owned());
+					}
+					return None;
+				}
+			}
+		}
+	}
+	None
+}
+
+async fn fetch_release_grindr_version(
+	client: &wreq::Client,
+	tag: &str,
+) -> Option<String> {
+	if !is_safe_git_tag(tag) {
+		return None;
+	}
+	let url = format!("{OFFICIAL_RAW_CARGO_LOCK_BASE}{tag}");
+	let mut resp = client.get(&url).send().await.ok()?;
+	if !resp.status().is_success() {
+		return None;
+	}
+	let mut body = Vec::new();
+	while let Some(chunk) = resp.chunk().await.ok()? {
+		if body.len().saturating_add(chunk.len()) > MAX_CARGO_LOCK_BYTES {
+			return None;
+		}
+		body.extend_from_slice(&chunk);
+	}
+	let text = std::str::from_utf8(&body).ok()?;
+	extract_grindr_compat_from_cargo_lock(text)
+}
+
+/// Fetches public release metadata from the custom Open Grind fork
+/// Forgejo repository (`https://git.opengrind.org/Coderx/open-grind/releases`).
 #[tauri::command]
 pub async fn developer_fetch_official_releases(
 ) -> Result<Vec<OfficialReleaseSummary>, String> {
@@ -1446,22 +2226,21 @@ pub async fn developer_fetch_official_releases(
 	}
 	let raw: Vec<ForgejoRelease> = serde_json::from_slice(&body)
 		.map_err(|_| "malformed-response".to_owned())?;
-	let out = raw
+	let mut out: Vec<OfficialReleaseSummary> = raw
 		.into_iter()
 		.map(|r| {
 			let assets = r.assets.unwrap_or_default();
-			let preferred_apk = assets
+			let arm64_apk = assets
 				.iter()
-				.find(|a| a.name.ends_with("android-arm64-v8a.apk"))
-				.or_else(|| {
-					assets.iter().find(|a| a.name.ends_with("android.apk"))
-				});
+				.find(|a| a.name.ends_with("android-arm64-v8a.apk"));
+			let apk_is_arm64 = arm64_apk.is_some();
+			let preferred_apk = arm64_apk;
 			let html_url = r
 				.html_url
 				.filter(|u| u.starts_with("https://git.opengrind.org/"))
 				.unwrap_or_else(|| {
 					format!(
-						"https://git.opengrind.org/open-grind/open-grind/releases/tag/{}",
+						"https://git.opengrind.org/Coderx/open-grind/releases/tag/{}",
 						r.tag_name
 					)
 				});
@@ -1477,15 +2256,22 @@ pub async fn developer_fetch_official_releases(
 				html_url,
 				apk_name: preferred_apk.map(|a| a.name.clone()),
 				apk_size_bytes: preferred_apk.map(|a| a.size),
+				apk_is_arm64,
 				apk_download_url: preferred_apk
 					.filter(|a| {
 						a.browser_download_url
 							.starts_with("https://git.opengrind.org/")
 					})
 					.map(|a| a.browser_download_url.clone()),
+				grindr_version: None,
+				release_source: "custom-fork".to_owned(),
 			}
 		})
 		.collect();
+	if let Some(newest) = out.first_mut() {
+		newest.grindr_version =
+			fetch_release_grindr_version(&client, &newest.tag_name).await;
+	}
 	Ok(out)
 }
 
@@ -1501,6 +2287,36 @@ mod tests {
 		assert!(sanitize_filename("CON.txt").is_err());
 		assert!(sanitize_filename("bad\0name").is_err());
 		assert!(sanitize_filename("  ").is_err());
+	}
+
+	#[test]
+	fn extracts_grindr_compat_version_from_cargo_lock_without_confusing_crate_version(
+	) {
+		let sample = r#"
+[[package]]
+name = "grindr"
+version = "0.39.0+26.29.0.201849"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#;
+		assert_eq!(
+			extract_grindr_compat_from_cargo_lock(sample).as_deref(),
+			Some("26.29.0.201849")
+		);
+		let no_build_meta = r#"
+[[package]]
+name = "grindr"
+version = "0.39.0"
+"#;
+		assert_eq!(extract_grindr_compat_from_cargo_lock(no_build_meta), None);
+		assert!(is_safe_git_tag("v0.1.0-rc.3"));
+		assert!(!is_safe_git_tag("v0.1.0?foo=bar"));
+		assert!(!is_safe_git_tag("../main"));
+		assert_eq!(
+			classify_signer_kind(Some(ANDROID_DEBUG_DEV_SIGNER_SHA256)),
+			"dev-signed"
+		);
+		assert_eq!(classify_signer_kind(Some("ABCDEF")), "signed");
+		assert_eq!(classify_signer_kind(None), "unavailable");
 	}
 
 	#[test]
@@ -1663,6 +2479,46 @@ mod tests {
 		assert_eq!(
 			effective_mime_for_signature("image/jpeg", Some("text/html")),
 			"image/jpeg"
+		);
+	}
+
+	#[test]
+	fn resolves_allowlisted_download_categories_strictly() {
+		assert_eq!(
+			resolve_download_category(Some("photo"), "image/jpeg", false),
+			"Photos"
+		);
+		assert_eq!(
+			resolve_download_category(Some("video"), "video/mp4", true),
+			"Videos"
+		);
+		assert_eq!(
+			resolve_download_category(Some("album"), "image/jpeg", false),
+			"Albums"
+		);
+		assert_eq!(
+			resolve_download_category(Some("album"), "video/mp4", true),
+			"Albums"
+		);
+		assert_eq!(
+			resolve_download_category(Some("photo"), "image/gif", false),
+			"GIFs"
+		);
+		assert_eq!(
+			resolve_download_category(Some("audio"), "audio/aac", false),
+			"Audio"
+		);
+		assert_eq!(
+			resolve_download_category(Some("../escape"), "image/jpeg", false),
+			"Photos"
+		);
+		assert_eq!(
+			resolve_download_category(Some("backups"), "image/jpeg", false),
+			"Photos"
+		);
+		assert_eq!(
+			resolve_download_category(Some("photo"), "video/mp4", true),
+			"Videos"
 		);
 	}
 }

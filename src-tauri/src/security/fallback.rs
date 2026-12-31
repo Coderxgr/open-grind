@@ -360,6 +360,7 @@ pub(super) async fn save_media_to_downloads(
 	_temp_path: &str,
 	_display_name: &str,
 	_mime_type: &str,
+	_category: &str,
 ) -> Result<serde_json::Value, SecurityError> {
 	Err(SecurityError::new("unsupported-platform"))
 }
@@ -424,6 +425,17 @@ pub(super) async fn notify_download_state(
 	_state: &str,
 	_received: u64,
 	_total: Option<u64>,
+	_enabled: bool,
+) -> Result<(), SecurityError> {
+	Ok(())
+}
+
+pub(super) async fn sync_download_service(
+	_app: &AppHandle,
+	_active_count: u32,
+	_paused_count: u32,
+	_queued_count: u32,
+	_speed_bps: u64,
 	_enabled: bool,
 ) -> Result<(), SecurityError> {
 	Ok(())

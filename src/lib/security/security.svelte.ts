@@ -19,6 +19,9 @@ let currentPath = "/";
 let pendingRouteAfterUnlock: string | null = null;
 const panicListeners = new SvelteSet<() => void>();
 const unlockListeners = new SvelteSet<(pendingRoute: string | null) => void>();
+const downloadActionListeners = new SvelteSet<
+	(action: "pause-all" | "resume-all" | "service-timeout") => void
+>();
 
 function accept(raw: unknown): SecurityState {
 	const parsed = securityStateSchema.safeParse(raw);
@@ -51,6 +54,13 @@ export function onSecurityUnlocked(
 ): () => void {
 	unlockListeners.add(listener);
 	return () => unlockListeners.delete(listener);
+}
+
+export function onDownloadNotificationAction(
+	listener: (action: "pause-all" | "resume-all" | "service-timeout") => void,
+): () => void {
+	downloadActionListeners.add(listener);
+	return () => downloadActionListeners.delete(listener);
 }
 
 export function queueRouteWhileLocked(route: string): boolean {
@@ -88,6 +98,18 @@ function handleNativeEvent(event: string): void {
 	}
 	if (event === "panic-cleared") {
 		void refreshSecurityState();
+		return;
+	}
+	if (event === "download-action:pause-all") {
+		for (const listener of downloadActionListeners) listener("pause-all");
+		return;
+	}
+	if (event === "download-action:resume-all") {
+		for (const listener of downloadActionListeners) listener("resume-all");
+		return;
+	}
+	if (event === "download-service:timeout") {
+		for (const listener of downloadActionListeners) listener("service-timeout");
 	}
 }
 

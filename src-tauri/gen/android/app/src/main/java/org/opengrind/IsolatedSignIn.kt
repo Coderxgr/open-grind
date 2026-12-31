@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Process
 import android.util.Log
 import android.view.View
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -88,7 +89,19 @@ abstract class IsolatedSignInActivity : TauriActivity() {
 
 	override fun onWebViewCreate(webView: WebView) {
 		super.onWebViewCreate(webView)
-		webView.settings.setGeolocationEnabled(false)
+		if (!BuildConfig.DEBUG) {
+			WebView.setWebContentsDebuggingEnabled(false)
+		}
+		webView.settings.apply {
+			setGeolocationEnabled(false)
+			allowFileAccess = false
+			allowContentAccess = false
+			@Suppress("DEPRECATION")
+			allowFileAccessFromFileURLs = false
+			@Suppress("DEPRECATION")
+			allowUniversalAccessFromFileURLs = false
+			mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+		}
 		signIn.isolate(webView)
 		ViewCompat.requestApplyInsets(webView)
 	}

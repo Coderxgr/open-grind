@@ -1,12 +1,20 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
-	import { toast } from "svelte-sonner";
 
-	import ToastUnimplemented from "#lib/components/feedback/ToastUnimplemented.svelte";
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
+	import AccountGuidanceDialog from "./AccountGuidanceDialog.svelte";
+
+	type GuidanceKind = "email" | "password" | "deleteAccount";
+
+	const EMAIL_PASSWORD_HELP_URL =
+		"https://help.grindr.com/hc/en-us/articles/1500008383042-How-to-change-your-email-address-or-password";
+	const DELETE_ACCOUNT_HELP_URL =
+		"https://help.grindr.com/hc/en-us/articles/1500008669141-How-to-delete-your-account";
+	const SUBSCRIPTION_HELP_URL =
+		"https://help.grindr.com/hc/en-us/articles/1500008403982-How-to-edit-or-cancel-your-subscription";
 
 	const ROW_KEYS = [
 		"privacy",
@@ -22,36 +30,89 @@
 		orientation: "both",
 		openerScope: page.url.pathname,
 	});
+
+	let activeDialog = $state<GuidanceKind | null>(null);
+
+	const dialogConfig = $derived.by(() => {
+		if (activeDialog === "email") {
+			return {
+				title: t("settings.account.guidance.email.title"),
+				paragraphs: [
+					t("settings.account.guidance.email.bodyOne"),
+					t("settings.account.guidance.email.bodyTwo"),
+					t("settings.account.guidance.email.bodyThree"),
+				],
+				helpUrl: EMAIL_PASSWORD_HELP_URL,
+			};
+		}
+		if (activeDialog === "password") {
+			return {
+				title: t("settings.account.guidance.password.title"),
+				paragraphs: [
+					t("settings.account.guidance.password.bodyOne"),
+					t("settings.account.guidance.password.bodyTwo"),
+					t("settings.account.guidance.password.bodyThree"),
+					t("settings.account.guidance.password.bodyFour"),
+				],
+				helpUrl: EMAIL_PASSWORD_HELP_URL,
+			};
+		}
+		if (activeDialog === "deleteAccount") {
+			return {
+				title: t("settings.account.guidance.deleteAccount.title"),
+				paragraphs: [
+					t("settings.account.guidance.deleteAccount.bodyOne"),
+					t("settings.account.guidance.deleteAccount.bodyTwo"),
+					t("settings.account.guidance.deleteAccount.bodyThree"),
+					t("settings.account.guidance.deleteAccount.bodyFour"),
+					t("settings.account.guidance.deleteAccount.bodyFive"),
+				],
+				helpUrl: DELETE_ACCOUNT_HELP_URL,
+				secondaryUrl: SUBSCRIPTION_HELP_URL,
+				secondaryLabel: t(
+					"settings.account.guidance.deleteAccount.cancelSubscription",
+				),
+			};
+		}
+		return null;
+	});
 </script>
 
-{#snippet item({ key, title }: { key: string; title: string })}
-	<Item.Root variant="outline">
+{#snippet guidanceItem({
+	key,
+	title,
+	destructive = false,
+}: {
+	key: GuidanceKind;
+	title: string;
+	destructive?: boolean;
+})}
+	<Item.Root
+		variant="outline"
+		class={[
+			"flex-nowrap cursor-pointer text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+			{ "text-destructive": destructive },
+		]}
+	>
 		{#snippet child({ props })}
-			<a
-				href="#/"
+			<button
+				type="button"
 				{...props}
-				onclick={(event) => {
-					event.preventDefault();
-					toast(ToastUnimplemented, {
-						componentProps: {
-							message: "settings.account.unimplemented",
-							issue: 47,
-						},
-					});
-				}}
+				data-slot="account-item-{key}"
+				onclick={() => (activeDialog = key)}
 				{@attach rows.item(key)}
 			>
-				<Item.Content class="min-w-0">
+				<Item.Content class="min-w-0 flex-1">
 					<Item.Title
 						class="inline-block max-w-full min-w-0 truncate"
 					>
 						{title}
 					</Item.Title>
 				</Item.Content>
-				<Item.Actions class="min-w-0">
-					<CaretRightIcon class="size-4 shrink-0" />
+				<Item.Actions class="min-w-0 shrink-0">
+					<CaretRightIcon class="size-4 shrink-0" aria-hidden="true" />
 				</Item.Actions>
-			</a>
+			</button>
 		{/snippet}
 	</Item.Root>
 {/snippet}
@@ -64,18 +125,18 @@
 	title: string;
 	href: string;
 })}
-	<Item.Root variant="outline">
+	<Item.Root variant="outline" class="flex-nowrap">
 		{#snippet child({ props })}
 			<a {href} {...props} {@attach rows.item(key)}>
-				<Item.Content class="min-w-0">
+				<Item.Content class="min-w-0 flex-1">
 					<Item.Title
 						class="inline-block max-w-full min-w-0 truncate"
 					>
 						{title}
 					</Item.Title>
 				</Item.Content>
-				<Item.Actions class="min-w-0">
-					<CaretRightIcon class="size-4 shrink-0" />
+				<Item.Actions class="min-w-0 shrink-0">
+					<CaretRightIcon class="size-4 shrink-0" aria-hidden="true" />
 				</Item.Actions>
 			</a>
 		{/snippet}
@@ -87,8 +148,14 @@
 		title: t("settings.subpage.titles.privacy"),
 		href: "/settings/account/privacy",
 	})}
-	{@render item({ key: "email", title: t("settings.account.email") })}
-	{@render item({ key: "password", title: t("settings.account.password") })}
+	{@render guidanceItem({
+		key: "email",
+		title: t("settings.account.email"),
+	})}
+	{@render guidanceItem({
+		key: "password",
+		title: t("settings.account.password"),
+	})}
 	{@render linkItem({
 		key: "blocked",
 		title: t("settings.subpage.titles.blocked"),
@@ -99,8 +166,25 @@
 		title: t("settings.subpage.titles.hidden"),
 		href: "/settings/account/hidden",
 	})}
-	{@render item({
+	{@render guidanceItem({
 		key: "deleteAccount",
 		title: t("settings.account.deleteAccount"),
+		destructive: true,
 	})}
 </div>
+
+{#if dialogConfig !== null}
+	<AccountGuidanceDialog
+		bind:open={
+			() => activeDialog !== null,
+			(open) => {
+				if (!open) activeDialog = null;
+			}
+		}
+		title={dialogConfig.title}
+		paragraphs={dialogConfig.paragraphs}
+		helpUrl={dialogConfig.helpUrl}
+		secondaryUrl={dialogConfig.secondaryUrl}
+		secondaryLabel={dialogConfig.secondaryLabel}
+	/>
+{/if}

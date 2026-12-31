@@ -399,6 +399,7 @@ struct SaveMediaRequest<'a> {
 	temp_path: &'a str,
 	display_name: &'a str,
 	mime_type: &'a str,
+	category: &'a str,
 }
 
 #[derive(Serialize)]
@@ -413,6 +414,7 @@ pub(super) async fn save_media_to_downloads(
 	temp_path: &str,
 	display_name: &str,
 	mime_type: &str,
+	category: &str,
 ) -> Result<serde_json::Value, SecurityError> {
 	handle(app)?
 		.run_mobile_plugin_async::<serde_json::Value>(
@@ -421,6 +423,7 @@ pub(super) async fn save_media_to_downloads(
 				temp_path,
 				display_name,
 				mime_type,
+				category,
 			},
 		)
 		.await
@@ -519,6 +522,16 @@ pub(super) async fn load_download_thumbnail(
 		.map_err(|e| SecurityError::new(e.to_string()))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DownloadServiceSyncRequest {
+	active_count: u32,
+	paused_count: u32,
+	queued_count: u32,
+	speed_bps: u64,
+	enabled: bool,
+}
+
 pub(super) async fn notify_download_state(
 	app: &AppHandle,
 	task_id: &str,
@@ -535,6 +548,30 @@ pub(super) async fn notify_download_state(
 				state,
 				received,
 				total,
+				enabled,
+			},
+		)
+		.await
+		.map(drop)
+		.map_err(|e| SecurityError::new(e.to_string()))
+}
+
+pub(super) async fn sync_download_service(
+	app: &AppHandle,
+	active_count: u32,
+	paused_count: u32,
+	queued_count: u32,
+	speed_bps: u64,
+	enabled: bool,
+) -> Result<(), SecurityError> {
+	handle(app)?
+		.run_mobile_plugin_async::<serde_json::Value>(
+			"syncDownloadService",
+			DownloadServiceSyncRequest {
+				active_count,
+				paused_count,
+				queued_count,
+				speed_bps,
 				enabled,
 			},
 		)

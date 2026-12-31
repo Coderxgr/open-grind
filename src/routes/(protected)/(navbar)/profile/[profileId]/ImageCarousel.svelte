@@ -4,12 +4,19 @@
 	import z from "zod";
 	import type PhotoSwipeLightbox from "photoswipe/lightbox";
 
+	import { accountEpoch } from "#lib/api/account-caches.ts";
 	import { matureContentCovered } from "#lib/components/mature-content/mature-content.ts";
 	import UserSilhouette from "#lib/components/profile/UserSilhouette.svelte";
 	import PageIndicator from "#lib/components/shared/PageIndicator.svelte";
 	import { buttonVariants } from "#lib/components/ui/button/index.ts";
 	import Link from "#lib/components/ui/link/Link.svelte";
 	import { enqueueUnifiedMediaDownload } from "#lib/downloads/media-download-contract.ts";
+	import {
+		countRemainingViewerItems,
+		enqueueRemainingViewerItems,
+		formatBatchDownloadFeedback,
+		type ViewerBatchItem,
+	} from "#lib/downloads/viewer-batch-helpers.ts";
 	import { DISTANT_PROFILES_GUIDE } from "#lib/grid/distant-profiles-guide.ts";
 	import { formatDate, formatInteger } from "#lib/i18n/format.ts";
 	import { followLocale, t } from "#lib/i18n/index.ts";
@@ -112,6 +119,27 @@
 				applyPhotoSwipeThumbDimensions(lightbox);
 				applyPhotoSwipeViewportSync(lightbox);
 				applyPhotoSwipeBackGesture(lightbox);
+				const capturedEpoch = accountEpoch();
+				const profileBatchItems: ViewerBatchItem[] = medias.map(
+					(entry, idx) => ({
+						origin: "profile",
+						albumId: null,
+						rawUrl: profileFullHttpsUrl(entry.mediaHash),
+						isVideoHint: false,
+						index: idx,
+						eligible: mediaHashPublicSchema.safeParse(entry.mediaHash)
+							.success,
+					}),
+				);
+				const saveMoreProfile = async () => ({
+					message: formatBatchDownloadFeedback(
+						await enqueueRemainingViewerItems({
+							items: profileBatchItems,
+							capturedEpoch,
+						}),
+					),
+				});
+
 				applyPhotoSwipeDownload(lightbox, {
 					canDownload: (pswp) => {
 						const item =
@@ -123,6 +151,12 @@
 						const hash = item?.element?.dataset.mediaHash;
 						return mediaHashPublicSchema.safeParse(hash).success;
 					},
+					canDownloadAll: () =>
+						countRemainingViewerItems({
+							items: profileBatchItems,
+						}) > 0,
+					onDownloadAll: saveMoreProfile,
+					onSaveMore: saveMoreProfile,
 					onDownload: async (pswp) => {
 						const item =
 							pswp.currSlide?.data ??
@@ -151,9 +185,14 @@
 							isVideoHint: source.isVideo,
 							index: pswp.currIndex,
 						});
+						const remainingCount = countRemainingViewerItems({
+							items: profileBatchItems,
+							excludeIndex: pswp.currIndex,
+						});
 						if (res.status === "queued") {
 							return {
 								message: t("media.lightbox.downloadQueued"),
+								remainingCount,
 							};
 						}
 						if (res.status === "duplicate") {
@@ -161,6 +200,7 @@
 								message: t(
 									"media.lightbox.downloadAlreadyQueued",
 								),
+								remainingCount,
 							};
 						}
 						return {

@@ -1,6 +1,19 @@
 {
 	"lightbox": {
 		"zoom": "Zoom",
+		"download": "Télécharger",
+		"downloadAll": "Tout télécharger",
+		"downloadQueued": "Ajouté au gestionnaire de téléchargements",
+		"downloadAlreadyQueued": "Déjà en file d’attente ou téléchargé",
+		"downloadUnavailable": "Cet élément ne peut pas être téléchargé",
+		"downloadSaveMore_one": "Enregistrer {{count}} de plus",
+		"downloadSaveMore_many": "Enregistrer {{count}} de plus",
+		"downloadSaveMore_other": "Enregistrer {{count}} de plus",
+		"downloadBatchQueued_one": "{{count}} élément ajouté au gestionnaire",
+		"downloadBatchQueued_many": "{{count}} éléments ajoutés au gestionnaire",
+		"downloadBatchQueued_other": "{{count}} éléments ajoutés au gestionnaire",
+		"downloadBatchPartial": "{{queued}} ajoutés · {{failed}} indisponibles",
+		"downloadBatchFull": "{{queued}} ajoutés · {{skipped}} ignorés · {{failed}} indisponibles",
 		"previous": "Précédent",
 		"next": "Suivant",
 		"errors": {
@@ -106,6 +119,15 @@
 	},
 	"albums": {
 		"add": "Ajouter un album",
+		"myAlbums": {
+			"count_one": "{{count}} album",
+			"count_many": "{{count}} albums",
+			"count_other": "{{count}} albums",
+			"usage": "{{used}}/{{max}} albums",
+			"capReached": "Limite d’albums atteinte ({{used}}/{{max}})",
+			"createFailedPayment": "Un abonnement est requis pour créer plus d’albums.",
+			"createFailedForbidden": "Vous n’avez pas l’autorisation de créer un album."
+		},
 		"new": {
 			"empty": {
 				"title": "Ajoutez une photo pour créer votre album",
@@ -119,16 +141,29 @@
 		},
 		"editor": {
 			"header": {
+				"albumNameLabel": "Nom de l’album",
 				"sharedWith": "Partagé avec",
+				"sharedWithCount": "Partagé avec ({{total}})",
+				"sharedWithUnavailable": "Partagé avec (—)",
 				"updated": "Mis à jour le {{date}}",
+				"itemsAndUpdated": "{{items}} · mis à jour le {{date}}",
 				"mediaUsage": "{{photos}}/{{maxPhotos}} photos, {{videos}}/{{maxVideos}} vidéos",
+				"coverHint": "La couverture utilise le premier élément prêt. Réorganisez pour la changer.",
 				"a11y": {
 					"preview": "Aperçu de l’album"
 				}
 			},
 			"name": {
 				"label": "Nom de l’album",
-				"hint": "Le nom de l’album n’est visible que par vous"
+				"hint": "Le nom de l’album n’est visible que par vous",
+				"edit": "Renommer l’album",
+				"dialogTitle": "Renommer l’album",
+				"tooLong": "Le nom de l’album ne peut pas dépasser 255 octets.",
+				"save": "Enregistrer",
+				"cancel": "Annuler",
+				"errors": {
+					"renameFailed": "Impossible de renommer l’album"
+				}
 			},
 			"menu": {
 				"delete": "Supprimer l’album",
@@ -145,9 +180,26 @@
 				}
 			},
 			"content": {
+				"sectionPhotos": "Photos",
+				"sectionMedia": "Photos et vidéos",
+				"coverBadge": "Couverture",
+				"holdPhotoToReorder": "Maintenez une photo pour réorganiser",
+				"holdItemToReorder": "Maintenez un élément pour réorganiser",
 				"addMedia": "Ajouter des photos ou vidéos",
 				"addToAlbum": "Ajouter à l’album",
 				"dropToAdd": "Déposer pour ajouter à l’album",
+				"deleted": "Élément supprimé de l’album",
+				"deleteConfirm": {
+					"photoTitle": "Supprimer cette photo ?",
+					"videoTitle": "Supprimer cette vidéo ?",
+					"description": "Cela retire l’élément de votre album. Les copies locales téléchargées ne sont pas supprimées.",
+					"confirm": "Supprimer"
+				},
+				"errors": {
+					"deleteFailed": "Impossible de supprimer l’élément",
+					"reorderFailed": "Impossible de réorganiser les médias",
+					"reorderProcessing": "Impossible de réorganiser pendant le traitement d’un élément."
+				},
 				"empty": {
 					"title": "Aucun média pour l’instant",
 					"description": "Les photos et vidéos que vous ajoutez apparaîtront ici."
@@ -178,12 +230,57 @@
 		},
 		"sharedWith": {
 			"title": "Partagé avec",
+			"sectionHeading": "Partagé avec ({{total}})",
+			"sectionHeadingPlain": "Partagé avec",
+			"unshare": "Retirer",
+			"unshareWith": "Arrêter le partage avec {{name}}",
+			"unshareAll": "Tout retirer",
+			"unshareSuccess": "Partage retiré",
+			"unshareAllSuccess": "Album retiré pour tout le monde",
+			"unshareAllPartial": "Retirés : {{succeeded}}, échecs : {{failed}}, restants : {{remaining}}",
+			"tryAgain": "Réessayer",
+			"unshareConfirm": {
+				"title": "Arrêter le partage avec {{name}} ?",
+				"description": "Cette personne perdra l’accès à cet album. L’album et ses médias sont conservés."
+			},
+			"unshareAllConfirm": {
+				"title": "Arrêter le partage avec tout le monde ?",
+				"description_one": "{{count}} personne perdra l’accès à cet album. L’album et ses médias sont conservés.",
+				"description_many": "{{count}} personnes perdront l’accès à cet album. L’album et ses médias sont conservés.",
+				"description_other": "{{count}} personnes perdront l’accès à cet album. L’album et ses médias sont conservés."
+			},
+			"errors": {
+				"loadFailed": "Impossible de charger les personnes",
+				"loadMoreFailed": "Impossible de charger plus de personnes",
+				"unshareFailed": "Impossible de retirer le partage"
+			},
 			"empty": {
 				"title": "Pas encore partagé",
 				"description": "Les personnes avec qui vous partagez cet album apparaîtront ici."
 			},
 			"a11y": {
 				"sharing": "Partagé"
+			}
+		},
+		"inbox": {
+			"myAlbums": "Mes albums",
+			"emptyTitle": "Aucun album partagé",
+			"emptyDescription": "Les albums partagés avec vous apparaissent ici.",
+			"openAlbum": "Ouvrir {{name}}",
+			"openAlbumUnseen": "Ouvrir {{name}}, nouveau contenu",
+			"lockedLabel": "Verrouillé",
+			"expiredOrUnavailable": "Cet album n’est plus disponible",
+			"removeAlbum": "Retirer l’album",
+			"removed": "Album retiré",
+			"removeConfirm": {
+				"title": "Retirer cet album ?",
+				"description": "Il quitte vos albums partagés et vous perdez l’accès. Le propriétaire peut le partager à nouveau."
+			},
+			"errors": {
+				"removeFailed": "Impossible de retirer l’album",
+				"network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+				"auth": "Votre session n’est pas autorisée à voir les albums partagés.",
+				"unavailable": "Les albums partagés sont indisponibles."
 			}
 		},
 		"uploads": {

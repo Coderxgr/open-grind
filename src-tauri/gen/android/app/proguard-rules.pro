@@ -25,6 +25,12 @@
   void clearAllBrowsingData();
 }
 
+# Tauri plugins and @Command handlers are invoked reflectively
+-keep class org.opengrind.update.UpdatePlugin {
+  public <init>(...);
+  @app.tauri.annotation.Command public <methods>;
+}
+
 -dontwarn com.google.api.client.http.**
 -dontwarn org.conscrypt.**
 -dontwarn sun.misc.Unsafe

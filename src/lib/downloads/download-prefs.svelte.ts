@@ -26,6 +26,17 @@ export const downloadRecordSchema = z.object({
 	destinationKind: z.string().nullable().optional(),
 	destinationLabel: z.string().nullable().optional(),
 	mediaKind: z.string().nullable().optional(),
+	priority: z.string().nullable().optional(),
+	pauseReason: z.string().nullable().optional(),
+	expectedTotalBytes: z.number().nullable().optional(),
+	representationValidator: z.string().nullable().optional(),
+	partialSha256: z.string().nullable().optional(),
+	resumeMode: z.string().nullable().optional(),
+	partialFileRef: z.string().nullable().optional(),
+	nextRetryAt: z.number().nullable().optional(),
+	downloadOrigin: z.string().nullable().optional(),
+	failureClass: z.string().nullable().optional(),
+	needsSourceRefresh: z.boolean().nullable().optional(),
 	createdAt: z.number(),
 	updatedAt: z.number(),
 });
@@ -45,6 +56,15 @@ export interface SavedMediaResponse {
 	sha256: string;
 	destinationKind?: string;
 	destinationLabel?: string;
+	outcome?: string;
+	pausedBytes?: number | null;
+	totalBytes?: number | null;
+	resumedFromOffset?: number;
+	supportsRange?: boolean;
+	serverAcceptsRanges?: boolean;
+	resumeMode?: string | null;
+	partialSha256?: string | null;
+	representationValidator?: string | null;
 }
 
 export interface NetworkStatusWire {
@@ -68,11 +88,13 @@ export interface DownloadLiveMeta {
 }
 
 export const ACTIVE_DOWNLOAD_STATES = new SvelteSet<string>([
+	"RESOLVING_SOURCE",
 	"CONNECTING",
 	"DOWNLOADING",
 	"PAUSING",
 	"RETRY_WAIT",
 	"VERIFYING",
+	"EXPORTING",
 	"FINALIZING",
 ]);
 
@@ -99,6 +121,7 @@ export const NON_RETRYABLE_DOWNLOAD_ERRORS = new SvelteSet<string>([
 	"mediastore-insert-failed",
 	"mediastore-stream-unavailable",
 	"mediastore-finalize-failed",
+	"legacy-storage-permission-required",
 	"custom-folder-permission-revoked",
 	"custom-folder-unavailable",
 	"custom-folder-write-failed",
@@ -112,6 +135,9 @@ export class DownloadPrefsStore {
 	wifiOnly = $state(false);
 	autoRetry = $state(true);
 	notifications = $state(true);
+	speedLimitBytesPerSec = $state(0);
+	backgroundDownloads = $state(true);
+	autoRecoverInterrupted = $state(false);
 	#loaded = false;
 
 	load(): void {
@@ -130,6 +156,22 @@ export class DownloadPrefsStore {
 			}
 			if (typeof parsed.notifications === "boolean") {
 				this.notifications = parsed.notifications;
+			}
+			if (
+				typeof parsed.speedLimitBytesPerSec === "number" &&
+				Number.isFinite(parsed.speedLimitBytesPerSec) &&
+				parsed.speedLimitBytesPerSec >= 0
+			) {
+				this.speedLimitBytesPerSec = Math.min(
+					1024 * 1024 * 1024,
+					Math.floor(parsed.speedLimitBytesPerSec),
+				);
+			}
+			if (typeof parsed.backgroundDownloads === "boolean") {
+				this.backgroundDownloads = parsed.backgroundDownloads;
+			}
+			if (typeof parsed.autoRecoverInterrupted === "boolean") {
+				this.autoRecoverInterrupted = parsed.autoRecoverInterrupted;
 			}
 		} catch {
 			// Fall back to safe defaults if stored preferences are unreadable.
@@ -156,6 +198,24 @@ export class DownloadPrefsStore {
 		this.#save();
 	}
 
+	setSpeedLimitBytesPerSec(value: number): void {
+		this.speedLimitBytesPerSec =
+			Number.isFinite(value) && value >= 0
+				? Math.min(1024 * 1024 * 1024, Math.floor(value))
+				: 0;
+		this.#save();
+	}
+
+	setBackgroundDownloads(value: boolean): void {
+		this.backgroundDownloads = value;
+		this.#save();
+	}
+
+	setAutoRecoverInterrupted(value: boolean): void {
+		this.autoRecoverInterrupted = value;
+		this.#save();
+	}
+
 	#save(): void {
 		try {
 			globalThis.localStorage?.setItem(
@@ -165,6 +225,9 @@ export class DownloadPrefsStore {
 					wifiOnly: this.wifiOnly,
 					autoRetry: this.autoRetry,
 					notifications: this.notifications,
+					speedLimitBytesPerSec: this.speedLimitBytesPerSec,
+					backgroundDownloads: this.backgroundDownloads,
+					autoRecoverInterrupted: this.autoRecoverInterrupted,
 				}),
 			);
 		} catch {
@@ -179,6 +242,9 @@ export function createQueuedDownloadItem({
 	mimeType,
 	albumId,
 	contentId,
+	mediaKind,
+	priority = "NORMAL",
+	downloadOrigin,
 	now = Date.now(),
 }: {
 	id: string;
@@ -186,6 +252,9 @@ export function createQueuedDownloadItem({
 	mimeType: string;
 	albumId: number | null;
 	contentId: number;
+	mediaKind?: string | null;
+	priority?: "HIGH" | "NORMAL" | "LOW";
+	downloadOrigin?: string | null;
 	now?: number;
 }): DownloadItem {
 	return {
@@ -203,6 +272,11 @@ export function createQueuedDownloadItem({
 		fileUri: null,
 		errorReason: null,
 		completedAt: null,
+		priority,
+		pauseReason: null,
+		needsSourceRefresh: false,
+		...(downloadOrigin ? { downloadOrigin } : {}),
+		...(mediaKind ? { mediaKind } : {}),
 		createdAt: now,
 		updatedAt: now,
 	};

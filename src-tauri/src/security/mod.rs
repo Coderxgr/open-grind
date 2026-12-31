@@ -530,9 +530,16 @@ pub(crate) async fn save_media_to_downloads(
 	temp_path: &str,
 	display_name: &str,
 	mime_type: &str,
+	category: &str,
 ) -> Result<serde_json::Value, SecurityError> {
-	backend::save_media_to_downloads(app, temp_path, display_name, mime_type)
-		.await
+	backend::save_media_to_downloads(
+		app,
+		temp_path,
+		display_name,
+		mime_type,
+		category,
+	)
+	.await
 }
 
 pub(crate) async fn open_downloaded_file(
@@ -586,6 +593,25 @@ pub(crate) async fn notify_download_state(
 ) -> Result<(), SecurityError> {
 	backend::notify_download_state(
 		app, task_id, state, received, total, enabled,
+	)
+	.await
+}
+
+pub(crate) async fn sync_download_service(
+	app: &AppHandle,
+	active_count: u32,
+	paused_count: u32,
+	queued_count: u32,
+	speed_bps: u64,
+	enabled: bool,
+) -> Result<(), SecurityError> {
+	backend::sync_download_service(
+		app,
+		active_count,
+		paused_count,
+		queued_count,
+		speed_bps,
+		enabled,
 	)
 	.await
 }

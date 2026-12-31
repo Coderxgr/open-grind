@@ -3,6 +3,7 @@
 	import { page } from "$app/state";
 	import { onDestroy, tick, untrack } from "svelte";
 
+	import { getSharedAlbumsState } from "#lib/albums/shared-albums-state.svelte.ts";
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
 	import { InboxPhase02Controller } from "#lib/chat/phase02/inbox-controller.svelte.ts";
 	import { lockedChatsStore } from "#lib/chat/phase02/locked-chats.svelte.ts";
@@ -29,6 +30,7 @@
 	import ConversationsSelectionBar from "./ConversationsSelectionBar.svelte";
 	import DeleteConversationsDialog from "./DeleteConversationsDialog.svelte";
 	import ConversationsFilters from "./filters/ConversationsFilters.svelte";
+	import InboxAlbumsGrid from "./InboxAlbumsGrid.svelte";
 	import InboxViewTabs from "./InboxViewTabs.svelte";
 	import LazyConversation from "./LazyConversation.svelte";
 	import LockedChatsGate from "./LockedChatsGate.svelte";
@@ -54,6 +56,9 @@
 	const mobile = below("split");
 	const mountQueue = new MountQueue();
 	const phase02 = new InboxPhase02Controller();
+	const sharedAlbumsState = $derived(typeof conversations.ourProfileId === "number" ? getSharedAlbumsState(conversations.ourProfileId) : null);
+	const activeInboxSection = $derived(sharedAlbumsState?.activeInboxSection ?? phase02.activeSection);
+	function setInboxSection(section: "messages" | "albums") { phase02.activeSection = section; if (sharedAlbumsState) sharedAlbumsState.activeInboxSection = section; exitSelection(); }
 
 	$effect(() => {
 		const rawPid = conversations.ourProfileId;
@@ -333,10 +338,10 @@
 		<ConversationsFilters
 			filters={conversations.filters}
 			onchange={(values) => conversations.setFilters(values)}
-			hidden={selecting}
+			hidden={selecting || activeInboxSection === "albums"}
 			locked={filtersLocked}
 		/>
-		{#if !conversations.loading && (conversations.entries.length > 0 || !conversations.error)}
+		{#if activeInboxSection === "messages" && !conversations.loading && (conversations.entries.length > 0 || !conversations.error)}
 			<DataRefreshControl
 				container={covered ? null : container}
 				updating={conversations.refreshing}
@@ -351,15 +356,34 @@
 			class={[
 				"flex min-h-0 flex-1 scroll-pb-nav-clear-above-safe-area flex-col gap-1 overflow-auto overscroll-contain px-4",
 				{
-					"scroll-pt-header-clear-15 pt-header-clear-15": !selecting,
+					"scroll-pt-header-clear-15 pt-header-clear-15":
+						!selecting && activeInboxSection === "messages",
+					"pt-safe": activeInboxSection === "albums",
 					"scroll-pt-[calc(var(--selection-bar-height)+var(--bar-content-gap))] pt-[calc(var(--selection-bar-height)+var(--bar-content-gap))]":
 						selecting,
 				},
 				className,
 			]}
-			onscroll={() => (conversations.scrollY = container?.scrollTop ?? 0)}
+			onscroll={() => {
+				if (activeInboxSection === "messages") {
+					conversations.scrollY = container?.scrollTop ?? 0;
+				}
+			}}
 		>
-			{#if conversations.loading}
+			{#if activeInboxSection === "albums"}
+				<div class="flex min-h-overscrollable flex-col gap-2 pb-nav-clear">
+					<InboxViewTabs
+						activeSection={activeInboxSection}
+						onChangeSection={setInboxSection}
+						activeView={phase02.activeView}
+						onChangeView={(view) => {
+							phase02.activeView = view;
+							exitSelection();
+						}}
+					/>
+					<InboxAlbumsGrid ourProfileId={conversations.ourProfileId} />
+				</div>
+			{:else if conversations.loading}
 				{#each Array(8)}
 					<Skeleton class="h-24.5 w-full shrink-0" />
 				{/each}
@@ -378,6 +402,8 @@
 				>
 					{#if !selecting}
 						<InboxViewTabs
+							activeSection={activeInboxSection}
+							onChangeSection={setInboxSection}
 							activeView={phase02.activeView}
 							onChangeView={(view) => {
 								phase02.activeView = view;
@@ -522,6 +548,8 @@
 						hasMore={conversations.nextPage !== null}
 						listEmpty={conversations.entries.length === 0}
 						filtered={conversations.filters.filtered}
+						refreshing={conversations.refreshing}
+						suppressAutoSkeleton={conversations.suppressAutoPagingSkeleton}
 					/>
 				</div>
 			{/if}

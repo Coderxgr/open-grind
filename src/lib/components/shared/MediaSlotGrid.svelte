@@ -26,6 +26,7 @@
 		alt: string;
 		deleteLabel?: string;
 		undoLabel?: string;
+		badge?: string;
 		video?: boolean;
 		pending?: boolean;
 		onDelete?: () => void;
@@ -38,6 +39,9 @@
 		minSlots = 0,
 		removed,
 		disabled = false,
+		aspectClass = "aspect-square",
+		sectionLabel,
+		reorderHint,
 		add,
 		onReorder,
 	}: {
@@ -45,6 +49,9 @@
 		minSlots?: number;
 		removed?: ReadonlySet<string>;
 		disabled?: boolean;
+		aspectClass?: string;
+		sectionLabel?: string;
+		reorderHint?: string;
 		add?: { label: string; disabled: boolean; onclick: () => void };
 		onReorder: (move: { from: number; to: number }) => void;
 	} = $props();
@@ -217,6 +224,20 @@
 	$effect(() => () => reorder.cancel());
 </script>
 
+{#if sectionLabel || (reorderHint && reorderable)}
+	<div class="flex items-center justify-between gap-2 pb-1">
+		<span
+			class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+		>
+			{sectionLabel ?? ""}
+		</span>
+		{#if reorderHint && reorderable}
+			<span class="text-xs text-muted-foreground">
+				{reorderHint}
+			</span>
+		{/if}
+	</div>
+{/if}
 <div
 	bind:this={grid}
 	data-slot="media-slot-grid"
@@ -230,7 +251,7 @@
 		<div role="listitem">
 			<AddTile
 				label={add.label}
-				class="aspect-square w-full rounded-xl"
+				class={["w-full rounded-xl border border-dashed border-border", aspectClass]}
 				disabled={add.disabled}
 				attach={tiles.item(ADD_TILE_KEY)}
 				onclick={add.onclick}
@@ -287,18 +308,25 @@
 				deleteLabel={slot.deleteLabel}
 				removed={isRemoved}
 				undoLabel={slot.undoLabel}
+				badge={slot.badge}
+				{aspectClass}
 				video={slot.video}
 				pending={slot.pending}
 				{held}
 				cover={reorderable ? moveButtonFor({ index, slot }) : undefined}
 				deleteFocusable={false}
-				onDelete={choosingPlace ? undefined : slot.onDelete}
+				onDelete={choosingPlace || reorder.dragging
+					? undefined
+					: slot.onDelete}
 			/>
 		</div>
 	{/each}
 	{#each Array.from({ length: placeholders })}
 		<div
-			class="aspect-square rounded-xl border border-dashed border-border"
+			class={[
+				"rounded-xl border border-dashed border-border",
+				aspectClass,
+			]}
 			aria-hidden="true"
 		></div>
 	{/each}

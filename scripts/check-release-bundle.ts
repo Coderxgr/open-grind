@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import ts from "typescript";
 
@@ -69,7 +69,7 @@ async function appSourceText(): Promise<string> {
 	const texts: string[] = [];
 	for await (const path of new Bun.Glob(APP_SOURCES).scan(SOURCE_DIR)) {
 		const absolute = join(SOURCE_DIR, path);
-		if (!absolute.startsWith(`${DEMO_DIR}/`) && !TEST_ONLY.test(path)) {
+		if (!absolute.startsWith(`${DEMO_DIR}${sep}`) && !TEST_ONLY.test(path)) {
 			texts.push(await Bun.file(absolute).text());
 		}
 	}
@@ -106,19 +106,21 @@ async function unshippedCatalogTexts(): Promise<Fixture[]> {
 		...((await Bun.file(SHIPPED).json()) as string[]),
 	]);
 	const catalogs = readLocaleFiles(LOCALES);
-	const shippedTexts = new Set(
-		[...catalogs]
-			.filter(([locale]) => shipped.has(locale))
-			.flatMap(([, files]) => [...catalogTexts(files).values()]),
+	const shippedValues = [...catalogs]
+		.filter(([locale]) => shipped.has(locale))
+		.flatMap(([, files]) => [...catalogTexts(files).values()]);
+	const shippedLowerValues = shippedValues.map((value) =>
+		value.toLowerCase(),
 	);
 	const texts = new Map<string, Fixture>();
 	for (const [locale, files] of catalogs) {
 		if (shipped.has(locale)) continue;
 		for (const [key, text] of catalogTexts(files)) {
+			const lower = text.toLowerCase();
 			if (
 				text.length >= MIN_FIXTURE_LENGTH &&
 				!ESCAPED_IN_BUNDLE.test(text) &&
-				!shippedTexts.has(text)
+				!shippedLowerValues.some((s) => s.includes(lower))
 			) {
 				texts.set(text, { text, source: `${locale} ${key}` });
 			}

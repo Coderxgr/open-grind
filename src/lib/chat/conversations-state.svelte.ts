@@ -1,4 +1,4 @@
-/* eslint max-lines: ["error", { "max": 634, "skipBlankLines": true, "skipComments": true }] -- Keep lifecycle guards with the state they protect. */
+/* eslint max-lines: ["error", { "max": 690, "skipBlankLines": true, "skipComments": true }] -- Keep lifecycle guards with the state they protect. */
 
 import { page } from "$app/state";
 
@@ -10,7 +10,15 @@ import {
 	setConversationPinned,
 } from "#lib/api/messaging/conversations.ts";
 import { onProfileEdit } from "#lib/api/users/profiles.ts";
+import {
+	isConversationBlockedByProfile,
+	markConversationBlocked,
+	onProfileBlocked,
+	onProfileUnblocked,
+	unmarkConversationBlocked,
+} from "#lib/chat/block-invalidation.ts";
 import { RememberedConversationFlags } from "#lib/chat/conversation-flags.ts";
+import { conversationIdFor } from "#lib/chat/conversation-id.ts";
 import { sortConversations } from "#lib/chat/conversation-order.ts";
 import { ConversationReadRequests } from "#lib/chat/conversation-read-requests.ts";
 import { InboxViewedMarker } from "#lib/chat/inbox-last-viewed.svelte.ts";
@@ -68,6 +76,7 @@ class ConversationsState {
 	nextPage = $state<number | null>(null);
 	refreshing = $state(false);
 	refreshFailed = $state(false);
+	suppressAutoPagingSkeleton = $state(false);
 	loading = $state(true);
 	error: Error | null = $state(null);
 	scrollY = 0;
@@ -107,6 +116,25 @@ class ConversationsState {
 			profileId,
 			isFavorite: patch.isFavorite,
 		});
+	});
+	#unsubscribeProfileBlocked = onProfileBlocked((profileId) => {
+		if (this.#destroyed) return;
+		const id = conversationIdFor({
+			profileId,
+			ourProfileId: this.ourProfileId,
+		});
+		markConversationBlocked(id);
+		this.#readRequests.invalidateConversation(id);
+		this.remove(id);
+		this.#markServerDeleted(id);
+	});
+	#unsubscribeProfileUnblocked = onProfileUnblocked((profileId) => {
+		if (this.#destroyed) return;
+		const id = conversationIdFor({
+			profileId,
+			ourProfileId: this.ourProfileId,
+		});
+		unmarkConversationBlocked(id);
 	});
 
 	constructor({
@@ -171,6 +199,8 @@ class ConversationsState {
 		this.#unsubscribeReconcile();
 		this.#unsubscribeInboxResync();
 		this.#unsubscribeProfileEdits();
+		this.#unsubscribeProfileBlocked();
+		this.#unsubscribeProfileUnblocked();
 		await this.#reads.destroy();
 		const unlisteners = await Promise.all(this.#wsPromises);
 		for (const unlisten of unlisteners) unlisten();
@@ -336,7 +366,12 @@ class ConversationsState {
 		} finally {
 			this.refreshing = false;
 			this.refreshFailed = !reconciled;
-			if (reconciled || this.paging.failure === null) this.paging.rearm();
+			if (reconciled || this.paging.failure === null) {
+				if (this.entries.length > 0) {
+					this.suppressAutoPagingSkeleton = true;
+				}
+				this.paging.rearm();
+			}
 			this.#runRequestedRefresh();
 		}
 	}
@@ -404,26 +439,34 @@ class ConversationsState {
 
 	async #load(page: number): Promise<void> {
 		const fetchEpoch = this.#fetches.next();
-		const result = await getConversations({
-			page,
-			filters: this.filters.request,
-		});
-		if (this.#fetches.isStale(fetchEpoch)) return;
-		this.#reads.reportFresh(result.entries);
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- function-local lookup, never mutated after construction
-		const known = new Set(this.entries.map((e) => e.data.conversationId));
-		for (const entry of result.entries) {
-			const conversationId = entry.data.conversationId;
-			if (
-				!known.has(conversationId) &&
-				!this.#pendingDeletes.blocks({ conversationId, fetchEpoch })
-			) {
-				this.entries.push(entry);
+		try {
+			const result = await getConversations({
+				page,
+				filters: this.filters.request,
+			});
+			if (this.#fetches.isStale(fetchEpoch)) return;
+			this.#reads.reportFresh(result.entries);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- function-local lookup, never mutated after construction
+			const known = new Set(
+				this.entries.map((e) => e.data.conversationId),
+			);
+			for (const entry of result.entries) {
+				const conversationId = entry.data.conversationId;
+				if (
+					!known.has(conversationId) &&
+					!this.#pendingDeletes.blocks({ conversationId, fetchEpoch })
+				) {
+					this.entries.push(entry);
+				}
+			}
+			this.nextPage = result.nextPage;
+			this.#sortEntries();
+			this.#reads.readOpenChat();
+		} finally {
+			if (!this.#fetches.isStale(fetchEpoch)) {
+				this.suppressAutoPagingSkeleton = false;
 			}
 		}
-		this.nextPage = result.nextPage;
-		this.#sortEntries();
-		this.#reads.readOpenChat();
 	}
 
 	refresh({ automatic = false } = {}): Promise<void> {
@@ -434,6 +477,7 @@ class ConversationsState {
 		if (this.#destroyed) return;
 		this.entries = [];
 		this.nextPage = null;
+		this.suppressAutoPagingSkeleton = false;
 		this.paging.rearm();
 		void this.#hardLoad();
 	}
@@ -496,6 +540,9 @@ class ConversationsState {
 	}
 
 	setActive(conversationId: string): () => void {
+		if (isConversationBlockedByProfile(conversationId)) {
+			return () => {};
+		}
 		const claim = { conversationId };
 		this.#activeClaim = claim;
 		if (!this.#find(conversationId))
@@ -516,6 +563,7 @@ class ConversationsState {
 	}
 
 	async markRead(conversationId: string): Promise<void> {
+		if (isConversationBlockedByProfile(conversationId)) return;
 		const entry = this.#find(conversationId);
 		if (entry) await this.#readRequests.read(entry);
 		else if (this.#isActive(conversationId))

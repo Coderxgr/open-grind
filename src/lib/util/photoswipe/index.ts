@@ -42,6 +42,7 @@ export function applyPhotoSwipeBackGesture(lightbox: PhotoSwipeLightbox): void {
 		unregisterModal = registerModal();
 	});
 	lightbox.on("destroy", () => {
+		backGestureEventHandlers.delete(onBackGesture);
 		unregisterModal();
 	});
 	lightbox.on("close", () => {
@@ -124,21 +125,33 @@ export async function openLightbox({
 		if (animation === "zoom") applyPhotoSwipeRoundedCrops(lightbox);
 		if (videoAt !== undefined) applyPhotoSwipeVideo(lightbox, videoAt);
 		configure?.(lightbox);
-		lightbox.on("closingAnimationEnd", onClosed);
-		lightbox.on("destroy", release);
-		signal.addEventListener(
-			"abort",
-			() => {
-				release();
+		let destroyed = false;
+		const destroyOnce = () => {
+			if (destroyed) return;
+			destroyed = true;
+			signal.removeEventListener("abort", onAbort);
+			release();
+			try {
 				lightbox.destroy();
-			},
-			{ once: true },
-		);
+			} catch (destroyError) {
+				console.error(destroyError);
+			}
+		};
+		const onAbort = () => destroyOnce();
+
+		lightbox.on("closingAnimationEnd", () => {
+			if (!signal.aborted) onClosed();
+		});
+		lightbox.on("destroy", () => {
+			destroyed = true;
+			signal.removeEventListener("abort", onAbort);
+			release();
+		});
+		signal.addEventListener("abort", onAbort, { once: true });
 		lightbox.init();
 		if (!lightbox.loadAndOpen(index)) {
-			release();
-			lightbox.destroy();
-			onClosed();
+			destroyOnce();
+			if (!signal.aborted) onClosed();
 		}
 	} catch (error) {
 		release();

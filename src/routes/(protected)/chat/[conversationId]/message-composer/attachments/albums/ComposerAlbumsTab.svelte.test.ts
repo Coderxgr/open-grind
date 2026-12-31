@@ -18,6 +18,7 @@ vi.mock("../../../conversation-state.svelte", () => ({
 	getConversationState: () => () => ({ profile: { profileId: PEER } }),
 }));
 
+import { clearAccountCaches } from "#lib/api/account-caches.ts";
 import { albumShares } from "#lib/chat/album-shares.svelte.ts";
 import { demoMyAlbums } from "#lib/demo/mock/albums.ts";
 import { runningOn } from "#lib/test/platform.ts";
@@ -217,6 +218,39 @@ describe("composer albums tab", () => {
 		);
 		await tick();
 		expect(isBadgedShared(UNSHARED_ALBUM)).toBe(false);
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("exposes all 5 supported expiration durations and submits the selected one", async () => {
+		const component = await mount();
+		await settle();
+
+		const expiry = component.expiryControl();
+		expect(expiry).not.toBeNull();
+		expect(expiry!.options.map((o) => o.value)).toEqual([
+			"ONE_DAY",
+			"ONE_HOUR",
+			"TEN_MINUTES",
+			"ONCE",
+			"INDEFINITE",
+		]);
+
+		expiry!.select("ONE_HOUR");
+		await tick();
+		expect(api.shareAlbum).not.toHaveBeenCalled();
+		expect(component.expiryControl()?.selected).toBe("ONE_HOUR");
+
+		tile(UNSHARED_ALBUM).click();
+		await tick();
+		component.submitSelection();
+
+		await vi.waitFor(() =>
+			expect(api.shareAlbum).toHaveBeenCalledWith({
+				albumId: UNSHARED_ALBUM,
+				profileIds: [PEER],
+				expirationType: "ONE_HOUR",
+			}),
+		);
 	});
 
 	it("rolls back the badge, the lock and the selection when an unshare fails", async () => {
@@ -235,5 +269,98 @@ describe("composer albums tab", () => {
 		expect(tile(SHARED_ALBUM).getAttribute("aria-disabled")).toBe("false");
 		expect(tile(SHARED_ALBUM).getAttribute("aria-pressed")).toBe("true");
 		expect(armed()).toEqual({ count: 1, action: "unshare" });
+	});
+
+	it("renders a single authoritative rounded card in a 3-column grid without duplicate selection borders", async () => {
+		const single = { ...albums[0]!, albumId: UNSHARED_ALBUM, isShareable: true };
+		api.getMyAlbums.mockResolvedValue({ albums: [single] });
+		await mount();
+		await settle();
+
+		const grid = document.querySelector<HTMLElement>(
+			'[data-slot="composer-albums-grid"]',
+		);
+		expect(grid).not.toBeNull();
+		expect(grid!.className).toContain("grid-cols-3");
+		expect(grid!.className).toContain("@max-grid3/albums-grid:grid-cols-2");
+		expect(grid!.className).toContain("overflow-y-auto");
+		expect(grid!.hasAttribute("data-vaul-no-drag")).toBe(true);
+
+		const card = grid!.firstElementChild as HTMLButtonElement;
+		expect(card.dataset.slot).toBe("album-tile");
+		expect(card.className).toContain("w-full");
+		expect(card.className).toContain("rounded-xl");
+		expect(card.className).toContain("overflow-hidden");
+		expect(card.className).not.toContain("ring-2");
+
+		const cover = card.firstElementChild;
+		expect(cover?.className).toContain("rounded-[inherit]");
+		expect(card.querySelector('[data-slot="selection-overlay"]')).toBeNull();
+
+		const classesBefore = card.className;
+		card.click();
+		await tick();
+
+		expect(card.className).toBe(classesBefore);
+		const overlays = card.querySelectorAll(
+			'[data-slot="selection-overlay"]',
+		);
+		expect(overlays).toHaveLength(1);
+		expect(overlays[0]!.className).toContain("bg-primary/15");
+		expect(overlays[0]!.className).toContain("ring-2");
+		expect(overlays[0]!.className).toContain("ring-primary");
+		expect(overlays[0]!.className).toContain("ring-inset");
+		expect(overlays[0]!.className).not.toContain("bg-primary/50");
+		expect(
+			card.querySelector('[data-slot="selection-check"]'),
+		).not.toBeNull();
+
+		card.click();
+		await tick();
+		expect(card.querySelector('[data-slot="selection-overlay"]')).toBeNull();
+		expect(card.className).toBe(classesBefore);
+	});
+
+	it("renders 2, 3, and multiple album rows inside the grid container", async () => {
+		for (const count of [2, 3, 6]) {
+			cleanup();
+			const subset = Array.from({ length: count }, (_, i) => ({
+				...albums[0]!,
+				albumId: 2000 + i,
+				albumName:
+					i === 0
+						? "A Very Long Album Name That Should Truncate Cleanly"
+						: i === 1
+							? null
+							: `Album ${i + 1}`,
+				isShareable: true,
+			}));
+			api.getMyAlbums.mockResolvedValue({ albums: subset });
+			await mount();
+			await settle();
+
+			const tiles = document.querySelectorAll('[data-slot="album-tile"]');
+			expect(tiles).toHaveLength(count);
+			const longLabel = tiles[0]!.querySelector('[data-slot="badge"] span');
+			expect(longLabel?.className).toContain("truncate");
+			expect(tiles[1]!.textContent).toContain("Untitled Album");
+		}
+	});
+
+	it("invalidates stale selections when the active account epoch changes", async () => {
+		const component = await mount();
+		await settle();
+
+		tile(UNSHARED_ALBUM).click();
+		await tick();
+		expect(armed()).toEqual({ count: 1, action: "share" });
+
+		clearAccountCaches();
+		await tick();
+
+		component.submitSelection();
+		await tick();
+		expect(api.shareAlbum).not.toHaveBeenCalled();
+		expect(armed()).toEqual({ count: 0, action: "share" });
 	});
 });

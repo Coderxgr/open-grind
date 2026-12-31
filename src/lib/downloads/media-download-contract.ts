@@ -307,6 +307,16 @@ export async function enqueueUnifiedMediaDownload(
 		return { status: "no-session" };
 	}
 
+	const mediaCategory =
+		request.origin === "album" || request.origin === "album-editor"
+			? "album"
+			: request.origin === "chat-gif"
+				? "gif"
+				: request.origin === "chat-voice"
+					? "audio"
+					: isVideo
+						? "video"
+						: "photo";
 	const res = await albumDownloadsStore.enqueueSlide({
 		profileId: resolvedAccount,
 		albumId: request.albumId ?? 0,
@@ -320,6 +330,7 @@ export async function enqueueUnifiedMediaDownload(
 		index: request.index ?? 0,
 		albumViewable: true,
 		ourAlbum: true,
+		mediaCategory,
 	});
 
 	if (res.status === "queued") {

@@ -2,6 +2,10 @@ import { afterNavigate, beforeNavigate } from "$app/navigation";
 import { page } from "$app/state";
 
 import { registerAccountCache } from "#lib/api/account-caches.ts";
+import {
+	isBlockedChatPathname,
+	resolvePostBlockDestination,
+} from "#lib/chat/block-invalidation.ts";
 import { earlierPathnames, returnTo } from "#lib/util/history.ts";
 
 const parentsOfDeleted = new Map<string, string>();
@@ -40,7 +44,7 @@ function skipBackPast({
 	parent: string;
 }): () => void {
 	const steps = earlierPathnames().findIndex(
-		(pathname) => !isDeleted(pathname),
+		(pathname) => !isDeleted(pathname) && !isBlockedChatPathname(pathname),
 	);
 	if (steps < 0) return () => returnTo(parent);
 	return () => history.go(delta - steps - 1);
@@ -58,12 +62,19 @@ function onceReverted(skip: () => void): void {
 
 export function guardDeletedPages(): void {
 	beforeNavigate((navigation) => {
-		if (navigation.type !== "popstate" || !navigation.to) return;
-		const parent = parentsOfDeleted.get(
-			pageKey(navigation.to.url.pathname),
-		);
+		if (!navigation.to) return;
+		const targetPath = navigation.to.url.pathname;
+		const blockedChat = isBlockedChatPathname(targetPath);
+		const parent =
+			parentsOfDeleted.get(pageKey(targetPath)) ??
+			(blockedChat
+				? resolvePostBlockDestination(earlierPathnames())
+				: undefined);
 		if (parent === undefined) return;
+		if (navigation.type !== "popstate") return;
 
+		// Synchronously cancel popstate before SvelteKit can render a single
+		// frame of the deleted or confirmed-blocked conversation route.
 		navigation.cancel();
 		if (navigation.delta < 0)
 			onceReverted(skipBackPast({ delta: navigation.delta, parent }));

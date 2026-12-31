@@ -1,0 +1,18 @@
+[Unit]
+Description=Open Grind Daily Synchronization Summary (EVENT-18)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=OPENGRIND_SYNC_HOME=%h/opengrind-sync
+Environment=TZ=Asia/Kolkata
+ExecStart=/usr/bin/python3 %h/opengrind-sync/scripts/daily-summary.py
+ExecStartPost=/usr/bin/python3 %h/opengrind-sync/scripts/process-notification-outbox.py
+TimeoutStartSec=120
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

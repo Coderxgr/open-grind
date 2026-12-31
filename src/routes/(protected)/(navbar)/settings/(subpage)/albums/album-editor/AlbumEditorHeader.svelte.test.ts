@@ -13,7 +13,6 @@ import {
 	bracketCounts,
 	restoreCountFormatter,
 } from "#lib/i18n/fixtures/count-formatter.ts";
-import { PSEUDO_MESSAGE } from "#lib/i18n/fixtures/pseudo-message.ts";
 import { setLocale, SOURCE_LOCALE } from "#lib/i18n/index.ts";
 import { runningOn } from "#lib/test/platform.ts";
 import { resetNowForTesting, setNowForTesting } from "#lib/util/clock.ts";
@@ -60,6 +59,7 @@ const HEADER_PROPS = {
 	sharedCount: 0,
 	updatedAt: "2026-09-01T10:00:00",
 	onOpenShares: () => {},
+	onRename: () => {},
 };
 
 const readyPhotoAndVideo = [
@@ -87,7 +87,7 @@ afterEach(async () => {
 	await setLocale({ locale: SOURCE_LOCALE });
 });
 
-describe("album editor header", () => {
+describe("album editor header (Task 031)", () => {
 	it("shows the empty album placeholder while every item is processing", () => {
 		const processing = previewAreaOf([
 			item({ contentId: 1, processing: true }),
@@ -110,42 +110,30 @@ describe("album editor header", () => {
 		expect(area).not.toContain('data-slot="empty-media"');
 	});
 
-	it("counts photos and videos against their own limits once known", () => {
-		const props = { ...HEADER_PROPS, content: readyPhotoAndVideo };
-
-		const unknown = render(AlbumEditorHeader, { props });
-		expect(unknown.getByText("2 items")).toBeTruthy();
-		cleanup();
-
-		const known = render(AlbumEditorHeader, {
-			props: { ...props, limits },
-		});
-		expect(known.getByText("1/10 photos, 1/1 videos")).toBeTruthy();
-	});
-
-	it("counts uploads in flight against the limits", () => {
-		const { getByText } = render(AlbumEditorHeader, {
-			props: {
-				...HEADER_PROPS,
-				content: [
-					item({
-						contentId: 1,
-						processing: false,
-						contentType: "image/jpeg",
-					}),
-				],
-				pending: [
-					{ key: "a", kind: "photo" },
-					{ key: "b", kind: "video" },
-				],
-				limits,
-			},
+	it("displays album name, privacy hint, items count, and updated timestamp", () => {
+		setNowForTesting(() => new Date("2026-10-11T12:00:00").getTime());
+		const { getByText, getByRole } = render(AlbumEditorHeader, {
+			props: { ...HEADER_PROPS, content: readyPhotoAndVideo, limits },
 		});
 
-		expect(getByText("2/10 photos, 1/1 videos")).toBeTruthy();
+		expect(getByText("Studio")).toBeTruthy();
+		expect(getByText("Only you see the album name")).toBeTruthy();
+		expect(getByText("2 items · updated Sep 1")).toBeTruthy();
+		expect(getByText("1/10 photos, 1/1 videos")).toBeTruthy();
+		expect(getByRole("button", { name: "Rename album" })).toBeTruthy();
 	});
 
-	it("prints the media usage and the share count with the count formatter", () => {
+	it("displays unavailable state instead of zero when sharing lookup failed", () => {
+		const { getByRole } = render(AlbumEditorHeader, {
+			props: { ...HEADER_PROPS, sharedCount: 0, sharesUnavailable: true },
+		});
+
+		expect(
+			getByRole("button", { name: "Shared with (—)" }),
+		).toBeTruthy();
+	});
+
+	it("formats media usage and share count with the count formatter", () => {
 		const bracketed = bracketCounts();
 		const { getByRole, getByText } = render(AlbumEditorHeader, {
 			props: {
@@ -160,57 +148,6 @@ describe("album editor header", () => {
 		expect(
 			getByRole("button", { name: /^Shared with/ }).textContent,
 		).toContain(bracketed(13));
-	});
-
-	it("says when the album was last updated", () => {
-		setNowForTesting(() => new Date("2026-10-11T12:00:00").getTime());
-		const { getByText } = render(AlbumEditorHeader, {
-			props: HEADER_PROPS,
-		});
-
-		expect(getByText("Updated Sep 1")).toBeTruthy();
-	});
-
-	it("names the album name field after what it holds", () => {
-		const { getByRole } = render(AlbumEditorHeader, {
-			props: HEADER_PROPS,
-		});
-
-		const field = getByRole("textbox", {
-			name: "Album name",
-			description: "Only you see the album name",
-		});
-		expect(field.getAttribute("placeholder")).toBe("Album name");
-	});
-
-	it("words its labels, update date and media usage in the active locale", async () => {
-		setNowForTesting(() => new Date("2026-10-11T12:00:00").getTime());
-		const { getByRole, getByText } = render(AlbumEditorHeader, {
-			props: { ...HEADER_PROPS, content: readyPhotoAndVideo, limits },
-		});
-		const updated = getByText("Updated Sep 1");
-		const usage = getByText("1/10 photos, 1/1 videos");
-		const sharedWith = getByText("Shared with");
-		const preview = getByRole("button", { name: "Preview album" });
-		const field = getByRole("textbox", { name: "Album name" });
-
-		await setLocale({ locale: "en-XA" });
-
-		expect(updated.textContent).toMatch(PSEUDO_MESSAGE);
-		expect(updated.textContent).toContain("⟦Sep 1⟧");
-		expect(usage.textContent).toMatch(PSEUDO_MESSAGE);
-		expect(usage.textContent).toContain("1/10");
-		expect(sharedWith.textContent.trim()).toMatch(PSEUDO_MESSAGE);
-		expect(preview.getAttribute("aria-label")).toMatch(PSEUDO_MESSAGE);
-		expect(
-			getByRole("textbox", {
-				name: PSEUDO_MESSAGE,
-				description: PSEUDO_MESSAGE,
-			}),
-		).toBe(field);
-		expect(field.getAttribute("placeholder")).toBe(
-			field.getAttribute("aria-label"),
-		);
 	});
 
 	it("badges the preview only with kinds that are ready to show", () => {

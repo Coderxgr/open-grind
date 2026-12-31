@@ -12,6 +12,7 @@
 	import UserAvatar from "#lib/components/profile/UserAvatar.svelte";
 	import BackdropBlur from "#lib/components/shared/BackdropBlur.svelte";
 	import { Badge } from "#lib/components/ui/badge/index.ts";
+	import { demoModeStore } from "#lib/demo-mode/demo-mode.svelte.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import Rich from "#lib/i18n/Rich.svelte";
 	import { profileMediaUrl } from "#lib/util/media.ts";
@@ -55,7 +56,8 @@
 
 	let loadedMediaHash = $state<string | null>(null);
 	const photo = $derived(
-		!PUBLIC_ENABLE_BLUR_EFFECTS &&
+		!demoModeStore.active &&
+			!PUBLIC_ENABLE_BLUR_EFFECTS &&
 			!matureContentCovered() &&
 			mediaHash !== null &&
 			loadedMediaHash === mediaHash

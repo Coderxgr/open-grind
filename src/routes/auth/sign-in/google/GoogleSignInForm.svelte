@@ -2,6 +2,12 @@
 	import { page } from "$app/state";
 	import { toast } from "svelte-sonner";
 
+	import { accountsStore } from "#lib/accounts/accounts.svelte.ts";
+	import {
+		beginAuthTransaction,
+		cancelActiveAuthTransaction,
+		isAuthTransactionCancelled,
+	} from "#lib/api/auth-transaction.ts";
 	import {
 		googleHandoffState,
 		googleSignInMode,
@@ -59,6 +65,13 @@
 	let continuing = $state(false);
 	let starting = $state(false);
 	let pasting = $state(page.url.searchParams.has("paste"));
+	const isAddAccountMode = $derived(
+		page.url.searchParams.get("addAccount") === "1" ||
+			accountsStore.registry.pendingRestoreAccountId !== null,
+	);
+	const backHref = $derived(
+		isAddAccountMode ? "/auth/sign-in?addAccount=1" : "/auth/sign-in",
+	);
 	let installed = $state(false);
 	let launchFailed = $state(false);
 	let probes = 0;
@@ -119,10 +132,17 @@
 
 	async function continueSignIn() {
 		if (continuing) return;
+		const txId = beginAuthTransaction("WAITING_FOR_EXTERNAL_AUTH");
 		continuing = true;
 		try {
-			finishSignIn(await callMethod("sign_in_with_google"));
+			const res = await callMethod("sign_in_with_google");
+			if (isAuthTransactionCancelled(txId)) return;
+			await finishSignIn(res, {
+				authProvider: "google",
+				transactionId: txId,
+			});
 		} catch (error) {
+			if (isAuthTransactionCancelled(txId)) return;
 			reportSignInFailure({
 				error,
 				onAuthFailure: (message) => {
@@ -215,14 +235,19 @@
 		<form
 			onsubmit={async (event) => {
 				event.preventDefault();
+				const txId = beginAuthTransaction("WAITING_FOR_SERVER");
 				try {
 					submitting = true;
-					finishSignIn(
-						await callMethod("sign_in_with_google_token", {
-							token: token.trim(),
-						}),
-					);
+					const res = await callMethod("sign_in_with_google_token", {
+						token: token.trim(),
+					});
+					if (isAuthTransactionCancelled(txId)) return;
+					await finishSignIn(res, {
+						authProvider: "google",
+						transactionId: txId,
+					});
 				} catch (error) {
+					if (isAuthTransactionCancelled(txId)) return;
 					reportSignInFailure({ error });
 				} finally {
 					submitting = false;
@@ -362,8 +387,14 @@
 					<Button
 						variant="outline"
 						class="w-full"
-						href="/auth/sign-in"
-						disabled={submitting || continuing}
+						href={backHref}
+						onclick={() => {
+							if (submitting || continuing) {
+								cancelActiveAuthTransaction();
+								submitting = false;
+								continuing = false;
+							}
+						}}
 					>
 						{t("auth.signIn.google.goBack")}
 					</Button>

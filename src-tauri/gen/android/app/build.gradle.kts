@@ -91,9 +91,19 @@ android {
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
                     .toList().toTypedArray()
             )
-			if (hasKeystore) {
-				signingConfig = signingConfigs.getByName("release")
+			// Local integration signing fallback when keystore.properties is absent.
+			// Preserves upgrade compatibility with existing dev-signed installs;
+			// production releases must supply a dedicated keystore.properties.
+			signingConfig = if (hasKeystore) {
+				signingConfigs.getByName("release")
+			} else {
+				signingConfigs.getByName("debug")
 			}
+        }
+    }
+    packaging {
+        resources {
+            excludes += "/DebugProbesKt.bin"
         }
     }
     compileOptions {

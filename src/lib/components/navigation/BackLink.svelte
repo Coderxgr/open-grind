@@ -13,11 +13,13 @@
 	let {
 		href,
 		label,
+		onBeforeBack,
 		children,
 		...rest
 	}: Omit<HTMLAnchorAttributes, "href" | "onclick"> & {
 		href: string;
 		label?: string;
+		onBeforeBack?: () => boolean;
 	} = $props();
 
 	let anchor = $state<HTMLAnchorElement | null>(null);
@@ -54,6 +56,10 @@
 		if (!isPlainClick(event)) return;
 		event.preventDefault();
 		if (leaving) return;
+		if (onBeforeBack?.()) {
+			leaving = true;
+			return;
+		}
 		leaving = true;
 		goBack({ fallback: href });
 	}}

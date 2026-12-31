@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ArrowLeftIcon from "phosphor-svelte/lib/ArrowLeftIcon";
+	import ImagesIcon from "phosphor-svelte/lib/ImagesIcon";
 	import MagnifyingGlassIcon from "phosphor-svelte/lib/MagnifyingGlassIcon";
 
 	import BackLink from "#lib/components/navigation/BackLink.svelte";
@@ -13,8 +14,10 @@
 
 	let {
 		onToggleSearch,
+		onOpenReceivedMedia,
 	}: {
 		onToggleSearch?: () => void;
+		onOpenReceivedMedia?: () => void;
 	} = $props();
 
 	const conversationState = $derived(getConversationState()());
@@ -48,6 +51,18 @@
 				<Skeleton class="h-3 w-12 rounded-md" />
 			</div>
 		</div>
+	{/if}
+	{#if onOpenReceivedMedia}
+		<Button
+			type="button"
+			size="icon-lg"
+			variant="ghost"
+			class="shrink-0"
+			aria-label={t("chat.receivedMedia.open")}
+			onclick={onOpenReceivedMedia}
+		>
+			<ImagesIcon class="size-5" aria-hidden="true" />
+		</Button>
 	{/if}
 	{#if onToggleSearch}
 		<Button
