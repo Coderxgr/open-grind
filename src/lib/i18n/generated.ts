@@ -1779,6 +1779,7 @@ export interface Messages {
 	"settings.developer.sourceLabel": undefined;
 	"settings.developer.sourceValue": undefined;
 	"settings.developer.staleBadge": undefined;
+	"settings.developer.toolsHeading": undefined;
 	"settings.developer.unavailable": undefined;
 	"settings.developer.unsupported": undefined;
 	"settings.developer.upToDate": undefined;
@@ -1914,6 +1915,8 @@ export interface Messages {
 	"settings.me.rows.advanced": undefined;
 	"settings.me.rows.appSettings": undefined;
 	"settings.me.rows.appearance": undefined;
+	"settings.me.rows.developerMode": undefined;
+	"settings.me.rows.developerModeDescription": undefined;
 	"settings.me.rows.developerSettings": undefined;
 	"settings.me.rows.editProfile": undefined;
 	"settings.me.rows.security": undefined;

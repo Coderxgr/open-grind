@@ -40,7 +40,7 @@
 		"title": "Settings",
 		"sections": {
 			"preferences": "PREFERENCES",
-			"developerMode": "DEVELOPER MODE"
+			"developerMode": "FOR DEVELOPERS"
 		},
 		"rows": {
 			"editProfile": "Edit Profile",
@@ -49,6 +49,8 @@
 			"appearance": "Theme & Appearance",
 			"security": "Privacy & Security",
 			"advanced": "Advanced",
+			"developerMode": "Developer Mode",
+			"developerModeDescription": "Show Developer Settings and safe diagnostics",
 			"developerSettings": "Developer Settings"
 		}
 	},
@@ -804,9 +806,9 @@
 	"customUpdate": {
 		"title": "Update",
 		"heading": "CUSTOM OPEN GRIND UPDATE",
-		"description": "Checks only approved compatible custom Open Grind releases from git.opengrind.org/Coderx/open-grind. Official upstream APKs are never installed here.",
+		"description": "Checks only approved compatible custom Open Grind releases from GitHub (Coderxgr/open-grind). Official upstream APKs are never installed here.",
 		"openCustomReleases": "Open Custom Releases",
-		"sourceValue": "Custom Open Grind (git.opengrind.org/Coderx/open-grind)"
+		"sourceValue": "GitHub (Coderxgr/open-grind)"
 	},
 	"developer": {
 		"appInfo": "INFORMATION",
@@ -879,11 +881,12 @@
 		"knownIssues": "Known Issues",
 		"openOfficialRelease": "Open Official Release",
 		"signingNotice": "This build uses a development signing key. Official upstream APKs cannot replace it in place and do not include custom fork features.",
-		"forkNotice": "Custom fork: git.opengrind.org/Coderx/open-grind. Upstream releases with matching version numbers may differ.",
+		"forkNotice": "Custom fork: github.com/Coderxgr/open-grind. Upstream releases with matching version numbers may differ.",
 		"sourceLabel": "Release source",
 		"sourceValue": "Upstream (git.opengrind.org/open-grind/open-grind)",
-		"sourceCustomFork": "Custom fork (git.opengrind.org/Coderx/open-grind)",
-		"detailsFallback": "Details"
+		"sourceCustomFork": "GitHub (Coderxgr/open-grind)",
+		"detailsFallback": "Details",
+		"toolsHeading": "DEVELOPER TOOLS"
 	},
 	"translation": {
 		"engineStatus": "Offline Translation Engine",

@@ -110,36 +110,78 @@
 
 <section class="flex flex-col gap-1.5">
 	<div class="flex items-center justify-between px-1">
-		<h2 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+		<h2
+			class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+		>
 			{t("settings.developer.upstreamReferenceTitle")}
 		</h2>
 		{#if upstreamLive}
-			<Badge variant="secondary">{t("settings.developer.liveBadge")}</Badge>
+			<Badge variant="secondary"
+				>{t("settings.developer.liveBadge")}</Badge
+			>
 		{:else if upstreamCached?.checkedAt}
-			<Badge variant="outline">{t("settings.developer.cachedBadge")}</Badge>
+			<Badge variant="outline"
+				>{t("settings.developer.cachedBadge")}</Badge
+			>
 		{/if}
 	</div>
-	<div class="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-4 text-sm">
-		<p class="text-xs text-muted-foreground">{t("settings.developer.upstreamReferenceNote")}</p>
+	<div
+		class="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-4 text-sm"
+	>
+		<p class="text-xs text-muted-foreground">
+			{t("settings.developer.upstreamReferenceNote")}
+		</p>
 		<div class="flex items-start justify-between gap-3">
-			<span class="shrink-0 text-muted-foreground">{t("settings.developer.latestVersion")}</span>
-			<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{upstreamCached?.releaseVersion ?? t("settings.developer.unavailable")}</span>
+			<span class="shrink-0 text-muted-foreground"
+				>{t("settings.developer.latestVersion")}</span
+			>
+			<span
+				translate="no"
+				class="text-right font-mono font-medium wrap-anywhere"
+				>{upstreamCached?.releaseVersion ??
+					t("settings.developer.unavailable")}</span
+			>
 		</div>
 		<div class="flex items-start justify-between gap-3">
-			<span class="shrink-0 text-muted-foreground">{t("settings.developer.grindrVersionUsed")}</span>
-			<span translate="no" class="text-right font-mono font-medium wrap-anywhere">{upstreamCached?.grindrVersion ?? t("settings.developer.notProvided")}</span>
+			<span class="shrink-0 text-muted-foreground"
+				>{t("settings.developer.grindrVersionUsed")}</span
+			>
+			<span
+				translate="no"
+				class="text-right font-mono font-medium wrap-anywhere"
+				>{upstreamCached?.grindrVersion ??
+					t("settings.developer.notProvided")}</span
+			>
 		</div>
 		<div class="flex items-start justify-between gap-3">
-			<span class="shrink-0 text-muted-foreground">{t("settings.developer.sourceLabel")}</span>
-			<span translate="no" class="text-right font-mono text-xs text-muted-foreground wrap-anywhere">{t("settings.developer.sourceValue")}</span>
+			<span class="shrink-0 text-muted-foreground"
+				>{t("settings.developer.sourceLabel")}</span
+			>
+			<span
+				translate="no"
+				class="text-right font-mono text-xs wrap-anywhere text-muted-foreground"
+				>{t("settings.developer.sourceValue")}</span
+			>
 		</div>
 		<div class="flex items-start justify-between gap-3">
-			<span class="shrink-0 text-muted-foreground">{t("settings.developer.releaseDate")}</span>
-			<span class="text-right text-xs">{upstreamCached?.releaseDate ?? t("settings.developer.unavailable")}</span>
+			<span class="shrink-0 text-muted-foreground"
+				>{t("settings.developer.releaseDate")}</span
+			>
+			<span class="text-right text-xs"
+				>{upstreamCached?.releaseDate ??
+					t("settings.developer.unavailable")}</span
+			>
 		</div>
 		<div class="flex items-start justify-between gap-3">
-			<span class="shrink-0 text-muted-foreground">{t("settings.developer.lastSuccessfulCheck")}</span>
-			<span class="text-right text-xs text-muted-foreground wrap-anywhere">{formatCheckedTimestamp(upstreamCached?.checkedAt || null, Boolean(upstreamCached?.lastAttemptFailed))}</span>
+			<span class="shrink-0 text-muted-foreground"
+				>{t("settings.developer.lastSuccessfulCheck")}</span
+			>
+			<span class="text-right text-xs wrap-anywhere text-muted-foreground"
+				>{formatCheckedTimestamp(
+					upstreamCached?.checkedAt || null,
+					Boolean(upstreamCached?.lastAttemptFailed),
+				)}</span
+			>
 		</div>
 		{#if upstreamStatus === "checking"}
 			<div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -147,11 +189,21 @@
 				<span>{t("settings.developer.checking")}</span>
 			</div>
 		{:else if upstreamStatus === "no-public-release"}
-			<p class="text-xs text-muted-foreground">{t("settings.developer.noPublicRelease")}</p>
+			<p class="text-xs text-muted-foreground">
+				{t("settings.developer.noPublicRelease")}
+			</p>
 		{:else if upstreamStatus !== "idle" && upstreamStatus !== "up-to-date"}
-			<p class="text-xs text-destructive">{errorTextFor(upstreamStatus)}</p>
+			<p class="text-xs text-destructive">
+				{errorTextFor(upstreamStatus)}
+			</p>
 		{/if}
-		<Button type="button" variant="outline" class="mt-1 w-full" disabled={upstreamStatus === "checking"} onclick={() => void runUpstreamCheck()}>
+		<Button
+			type="button"
+			variant="outline"
+			class="mt-1 w-full"
+			disabled={upstreamStatus === "checking"}
+			onclick={() => void runUpstreamCheck()}
+		>
 			{t("settings.developer.checkUpstream")}
 		</Button>
 	</div>

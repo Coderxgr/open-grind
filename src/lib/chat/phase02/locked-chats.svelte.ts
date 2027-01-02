@@ -14,9 +14,31 @@ const lockedStatusSchema = z.object({
 
 export type LockedChatsStatus = z.infer<typeof lockedStatusSchema>;
 
+export type LockedChatsViewState =
+	| "INITIALIZING"
+	| "AUTHENTICATION_REQUIRED"
+	| "AUTHENTICATING"
+	| "AUTHENTICATION_FAILED"
+	| "AUTHENTICATED_LOADING"
+	| "AUTHENTICATED_CONTENT"
+	| "AUTHENTICATED_EMPTY"
+	| "AUTHENTICATED_ERROR";
+
+export function isLockedGateState(state: LockedChatsViewState | null): boolean {
+	return (
+		state === "INITIALIZING" ||
+		state === "AUTHENTICATION_REQUIRED" ||
+		state === "AUTHENTICATING" ||
+		state === "AUTHENTICATION_FAILED"
+	);
+}
+
 class LockedChatsStore {
 	hasLockedChats = $state(false);
 	authorized = $state(false);
+	statusLoaded = $state(false);
+	authenticating = $state(false);
+	lastAuthFailed = $state(false);
 	storageError = $state<string | null>(null);
 	readonly ids = new SvelteSet<string>();
 	#profileId = $state<string | null>(null);
@@ -38,11 +60,36 @@ class LockedChatsStore {
 		this.hasLockedChats = parsed.data.hasLockedChats;
 		this.authorized = parsed.data.authorized;
 		this.storageError = parsed.data.storageError;
+		this.statusLoaded = true;
+		if (parsed.data.authorized) {
+			this.lastAuthFailed = false;
+		}
 		this.ids.clear();
 		if (parsed.data.authorized && parsed.data.conversationIds) {
 			for (const id of parsed.data.conversationIds) this.ids.add(id);
 		}
 		return parsed.data;
+	}
+
+	viewState({
+		entryCount,
+		loading = false,
+		error = false,
+	}: {
+		entryCount: number;
+		loading?: boolean;
+		error?: boolean;
+	}): LockedChatsViewState {
+		if (!this.statusLoaded) return "INITIALIZING";
+		if (!this.authorized) {
+			if (this.authenticating) return "AUTHENTICATING";
+			if (this.lastAuthFailed) return "AUTHENTICATION_FAILED";
+			return "AUTHENTICATION_REQUIRED";
+		}
+		if (loading && entryCount === 0) return "AUTHENTICATED_LOADING";
+		if (error && entryCount === 0) return "AUTHENTICATED_ERROR";
+		if (entryCount === 0) return "AUTHENTICATED_EMPTY";
+		return "AUTHENTICATED_CONTENT";
 	}
 
 	async loadStatus(profileId: string): Promise<void> {
@@ -52,6 +99,8 @@ class LockedChatsStore {
 			await this.invalidateSession();
 			untrack(() => {
 				this.#profileId = id;
+				this.statusLoaded = false;
+				this.lastAuthFailed = false;
 			});
 		}
 		const epoch = ++this.#epoch;
@@ -60,8 +109,9 @@ class LockedChatsStore {
 			if (epoch !== this.#epoch || this.#profileId !== id) return;
 			this.#apply(raw);
 		} catch {
-			if (epoch !== this.#epoch) return;
+			if (epoch !== this.#epoch || this.#profileId !== id) return;
 			this.authorized = false;
+			this.statusLoaded = true;
 			this.ids.clear();
 		}
 	}
@@ -87,12 +137,31 @@ class LockedChatsStore {
 	async authorizeWithPin(pinCode: string): Promise<void> {
 		const profileId = this.#profileId;
 		if (!profileId) throw new Error("missing-profile");
-		const raw = await invoke("chat_lock_authorize_pin", {
-			profileId,
-			pinCode,
-		});
-		if (this.#profileId !== profileId) return;
-		this.#apply(raw);
+		if (this.authenticating) throw new Error("auth-in-progress");
+		const epoch = ++this.#epoch;
+		this.authenticating = true;
+		this.lastAuthFailed = false;
+		try {
+			const raw = await invoke("chat_lock_authorize_pin", {
+				profileId,
+				pinCode,
+			});
+			if (epoch !== this.#epoch || this.#profileId !== profileId) return;
+			const applied = this.#apply(raw);
+			if (!applied?.authorized) {
+				this.lastAuthFailed = true;
+				throw new Error("invalid-pin");
+			}
+		} catch (error) {
+			if (epoch === this.#epoch && this.#profileId === profileId) {
+				this.lastAuthFailed = true;
+			}
+			throw error;
+		} finally {
+			if (epoch === this.#epoch) {
+				this.authenticating = false;
+			}
+		}
 	}
 
 	async authorizeWithBiometric({
@@ -106,14 +175,33 @@ class LockedChatsStore {
 	}): Promise<void> {
 		const profileId = this.#profileId;
 		if (!profileId) throw new Error("missing-profile");
-		const raw = await invoke("chat_lock_authorize_biometric", {
-			profileId,
-			title,
-			subtitle,
-			cancelLabel,
-		});
-		if (this.#profileId !== profileId) return;
-		this.#apply(raw);
+		if (this.authenticating) throw new Error("auth-in-progress");
+		const epoch = ++this.#epoch;
+		this.authenticating = true;
+		this.lastAuthFailed = false;
+		try {
+			const raw = await invoke("chat_lock_authorize_biometric", {
+				profileId,
+				title,
+				subtitle,
+				cancelLabel,
+			});
+			if (epoch !== this.#epoch || this.#profileId !== profileId) return;
+			const applied = this.#apply(raw);
+			if (!applied?.authorized) {
+				this.lastAuthFailed = true;
+				throw new Error("biometric-not-authorized");
+			}
+		} catch (error) {
+			if (epoch === this.#epoch && this.#profileId === profileId) {
+				this.lastAuthFailed = true;
+			}
+			throw error;
+		} finally {
+			if (epoch === this.#epoch) {
+				this.authenticating = false;
+			}
+		}
 	}
 
 	async lockConversation({
@@ -155,6 +243,8 @@ class LockedChatsStore {
 	async invalidateSession(): Promise<void> {
 		this.#epoch += 1;
 		this.authorized = false;
+		this.authenticating = false;
+		this.lastAuthFailed = false;
 		this.ids.clear();
 		await invoke("chat_lock_invalidate_session").catch(() => {});
 	}
@@ -162,6 +252,7 @@ class LockedChatsStore {
 	async clearForAccountSwitch(): Promise<void> {
 		await this.invalidateSession();
 		this.#profileId = null;
+		this.statusLoaded = false;
 		this.hasLockedChats = false;
 		this.storageError = null;
 	}

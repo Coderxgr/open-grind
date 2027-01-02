@@ -11,8 +11,7 @@ import {
 	type UpdateErrorCode,
 } from "#lib/updates/changelog.ts";
 
-export const RELEASES_PAGE =
-	"https://git.opengrind.org/Coderx/open-grind/releases";
+export const RELEASES_PAGE = "https://github.com/Coderxgr/open-grind/releases";
 export const UPSTREAM_RELEASES_PAGE =
 	"https://git.opengrind.org/open-grind/open-grind/releases";
 
@@ -43,7 +42,8 @@ export function classifyUpdateError(err: unknown): {
 	) {
 		return { status: "offline", code: "network-error" };
 	}
-	const raw = typeof err === "string" ? err : err instanceof Error ? err.message : "";
+	const raw =
+		typeof err === "string" ? err : err instanceof Error ? err.message : "";
 	const normalized = raw.trim().toLowerCase();
 	switch (normalized) {
 		case "network-error":

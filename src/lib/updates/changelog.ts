@@ -157,8 +157,9 @@ const LEGACY_V2_CACHE_KEYS: Record<ReleaseSource, string> = {
 	"custom-fork": "opengrind.updater.cache.custom-fork.v2",
 	upstream: "opengrind.updater.cache.upstream.v2",
 };
+const LEGACY_V3_CUSTOM_CACHE_KEY = "opengrind.updater.cache.custom.v3";
 
-export const CUSTOM_CACHE_KEY = "opengrind.updater.cache.custom.v3";
+export const CUSTOM_CACHE_KEY = "opengrind.updater.cache.custom.github.v4";
 export const OFFICIAL_CACHE_KEY = "opengrind.updater.cache.official.v3";
 
 const CACHE_KEYS: Record<ReleaseSource, string> = {
@@ -183,6 +184,14 @@ function parseCachedUpdateInfo(
 		const parsedSource: ReleaseSource =
 			parsed.releaseSource === "custom-fork" ? "custom-fork" : "upstream";
 		if (parsedSource !== expectedSource) return null;
+		// Retire old Forgejo custom-fork cache entries cleanly after GitHub migration.
+		if (
+			expectedSource === "custom-fork" &&
+			typeof parsed.releaseUrl === "string" &&
+			parsed.releaseUrl.startsWith("https://git.opengrind.org/Coderx/")
+		) {
+			return null;
+		}
 		return {
 			checkedAt: parsed.checkedAt,
 			currentVersion:
@@ -338,6 +347,10 @@ export function loadCachedUpdateCheck(
 			if (parsed) return parsed;
 			// Purge corrupt or cross-source entries stored under this key.
 			storage.removeItem(key);
+		}
+		// Retire obsolete v3 Forgejo custom cache without affecting official upstream cache.
+		if (source === "custom-fork") {
+			storage.removeItem(LEGACY_V3_CUSTOM_CACHE_KEY);
 		}
 		// Migrate v2 source-isolated cache ONLY when its embedded source strictly matches.
 		const legacyV2Key = LEGACY_V2_CACHE_KEYS[source];

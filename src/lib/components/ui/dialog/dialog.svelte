@@ -8,9 +8,7 @@
 		dismissible = true,
 		onOpenChange,
 		...restProps
-	}: DialogPrimitive.RootProps & {
-		dismissible?: boolean;
-	} = $props();
+	}: DialogPrimitive.RootProps & { dismissible?: boolean } = $props();
 
 	function requestOpen(next: boolean) {
 		if (!next && !dismissible) return;

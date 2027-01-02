@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::baseline::{Baseline, Channel, InstallKind};
 use super::client;
-use super::component::Component;
+use super::component::{Component, Provider};
 use super::error::UpdateError;
 
 const INDEX_MAX_BYTES: usize = 256 * 1024;
@@ -24,9 +24,18 @@ struct IndexRelease {
 
 #[derive(Debug, Deserialize)]
 struct IndexAsset {
+	#[serde(default)]
+	id: Option<u64>,
 	name: String,
 	size: u64,
-	uuid: String,
+	#[serde(default)]
+	uuid: Option<String>,
+	#[serde(default)]
+	state: Option<String>,
+	#[serde(default)]
+	content_type: Option<String>,
+	#[serde(default)]
+	digest: Option<String>,
 	browser_download_url: String,
 }
 
@@ -61,8 +70,21 @@ impl Candidate {
 	}
 
 	pub(super) fn admitted(self) -> Result<Self, UpdateError> {
-		client::assert_release_origin(&self.payload.url)?;
-		client::assert_release_origin(&self.signature.url)?;
+		let result = match super::component::by_key(&self.component) {
+			Ok(component) => {
+				client::assert_component_asset_url(
+					component,
+					&self.payload.url,
+				)?;
+				client::assert_component_asset_url(
+					component,
+					&self.signature.url,
+				)?;
+				Ok(())
+			}
+			Err(e) => Err(e),
+		};
+		result?;
 		if self.payload.size == 0 || self.payload.size > MAX_PAYLOAD_BYTES {
 			return Err(UpdateError::MalformedIndex(format!(
 				"{} declares an implausible size for {}",
@@ -77,15 +99,32 @@ pub async fn fetch_index(
 	component: &Component,
 	channel: Channel,
 ) -> Result<String, UpdateError> {
-	let client = client::build()?;
-	let mut index_url = format!("{}{}", client::origin(), component.index_path);
-	if !channel.accepts_prereleases() {
-		index_url.push_str("&pre-release=false");
-	}
-	let response = client::get(&client, &index_url)
-		.send()
-		.await
-		.map_err(|e| UpdateError::Network(e.to_string()))?;
+	let response = match component.provider {
+		Provider::GitHub => {
+			let client = client::build_github()?;
+			let index_url = format!(
+				"{}{}",
+				client::GITHUB_API_ORIGIN,
+				component.index_path
+			);
+			client::get_github_api(&client, &index_url)
+				.send()
+				.await
+				.map_err(|e| UpdateError::Network(e.to_string()))?
+		}
+		Provider::Forgejo => {
+			let client = client::build()?;
+			let mut index_url =
+				format!("{}{}", client::origin(), component.index_path);
+			if !channel.accepts_prereleases() {
+				index_url.push_str("&pre-release=false");
+			}
+			client::get(&client, &index_url)
+				.send()
+				.await
+				.map_err(|e| UpdateError::Network(e.to_string()))?
+		}
+	};
 
 	let status = response.status();
 	if !status.is_success() {
@@ -153,17 +192,19 @@ fn build_candidate(
 	payload_suffix: &str,
 ) -> Result<Candidate, UpdateError> {
 	let wanted = component.payload_name(&release.tag_name, payload_suffix);
-	let Some(payload) =
-		release.assets.iter().find(|asset| asset.name == wanted)
-	else {
+	let Some(payload) = release.assets.iter().find(|asset| {
+		asset.name == wanted
+			&& (component.provider != Provider::GitHub
+				|| asset.state.as_deref().unwrap_or("uploaded") == "uploaded")
+	}) else {
 		return Err(UpdateError::NoArtifact);
 	};
 	let signature_name = format!("{wanted}.minisig");
-	let Some(signature) = release
-		.assets
-		.iter()
-		.find(|asset| asset.name == signature_name)
-	else {
+	let Some(signature) = release.assets.iter().find(|asset| {
+		asset.name == signature_name
+			&& (component.provider != Provider::GitHub
+				|| asset.state.as_deref().unwrap_or("uploaded") == "uploaded")
+	}) else {
 		return Err(UpdateError::Unsigned {
 			tag: release.tag_name,
 		});
@@ -176,19 +217,50 @@ fn build_candidate(
 		version: version.to_string(),
 		notes: release.body,
 		published_at: release.published_at,
-		payload: artifact(payload),
-		signature: artifact(signature),
+		payload: artifact(payload, component.provider)?,
+		signature: artifact(signature, component.provider)?,
 	}
 	.admitted()
 }
 
-fn artifact(asset: &IndexAsset) -> Artifact {
-	Artifact {
+fn artifact(
+	asset: &IndexAsset,
+	provider: Provider,
+) -> Result<Artifact, UpdateError> {
+	let _ = &asset.content_type;
+	if let Some(digest) = asset.digest.as_deref() {
+		if let Some(hex) = digest.strip_prefix("sha256:") {
+			if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+				return Err(UpdateError::MalformedIndex(format!(
+					"asset {} has invalid sha256 digest",
+					asset.name
+				)));
+			}
+		}
+	}
+	let uuid = match provider {
+		Provider::GitHub => {
+			let id = asset.id.ok_or_else(|| {
+				UpdateError::MalformedIndex(format!(
+					"GitHub asset {} missing numeric id",
+					asset.name
+				))
+			})?;
+			format!("github-asset-{id}")
+		}
+		Provider::Forgejo => asset.uuid.clone().ok_or_else(|| {
+			UpdateError::MalformedIndex(format!(
+				"Forgejo asset {} missing uuid",
+				asset.name
+			))
+		})?,
+	};
+	Ok(Artifact {
 		name: asset.name.clone(),
 		url: asset.browser_download_url.clone(),
-		uuid: asset.uuid.clone(),
+		uuid,
 		size: asset.size,
-	}
+	})
 }
 
 #[cfg(test)]
@@ -202,14 +274,13 @@ mod tests {
 	}
 
 	fn release(tag: &str, prerelease: bool) -> String {
-		let origin = client::origin();
 		format!(
 			r#"{{"tag_name":"{tag}","draft":false,"prerelease":{prerelease},"body":"notes",
             "published_at":"2026-07-19T19:05:36+02:00","assets":[
-              {{"name":"open-grind-{tag}.apk","size":72294080,"uuid":"bb49c042",
-               "browser_download_url":"{origin}download/open-grind-{tag}.apk"}},
-              {{"name":"open-grind-{tag}.apk.minisig","size":228,"uuid":"c45b10ab",
-               "browser_download_url":"{origin}download/open-grind-{tag}.apk.minisig"}}]}}"#
+              {{"id":101,"name":"open-grind-{tag}.apk","size":72294080,"state":"uploaded",
+               "browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/{tag}/open-grind-{tag}.apk"}},
+              {{"id":102,"name":"open-grind-{tag}.apk.minisig","size":228,"state":"uploaded",
+               "browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/{tag}/open-grind-{tag}.apk.minisig"}}]}}"#
 		)
 	}
 
@@ -403,12 +474,37 @@ mod tests {
 	}
 
 	fn unsigned() -> String {
-		format!(
-			r#"{{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[
-            {{"name":"open-grind-v0.2.0.apk","size":1,"uuid":"a",
-             "browser_download_url":"{}x.apk"}}]}}"#,
-			client::origin()
-		)
+		r#"{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[
+            {"id":201,"name":"open-grind-v0.2.0.apk","size":1,"state":"uploaded",
+             "browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/v0.2.0/open-grind-v0.2.0.apk"}]}"#
+			.to_owned()
+	}
+
+	#[test]
+	fn github_empty_releases_and_numeric_asset_ids_work() {
+		let empty = upgrade("[]", "0.1.0-rc.4", "-arm64-v8a.apk").unwrap();
+		assert!(empty.is_none());
+
+		let gh = r#"[{
+			"id": 9001,
+			"tag_name": "v0.2.0",
+			"draft": false,
+			"prerelease": false,
+			"body": "GitHub release notes",
+			"published_at": "2026-12-31T12:00:00Z",
+			"assets": [
+				{"id": 55501, "name": "open-grind-v0.2.0-arm64-v8a.apk", "size": 31000000, "state": "uploaded",
+				 "content_type": "application/vnd.android.package-archive",
+				 "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				 "browser_download_url": "https://github.com/Coderxgr/open-grind/releases/download/v0.2.0/open-grind-v0.2.0-arm64-v8a.apk"},
+				{"id": 55502, "name": "open-grind-v0.2.0-arm64-v8a.apk.minisig", "size": 228, "state": "uploaded",
+				 "browser_download_url": "https://github.com/Coderxgr/open-grind/releases/download/v0.2.0/open-grind-v0.2.0-arm64-v8a.apk.minisig"}
+			]
+		}]"#;
+		let found = upgrade(gh, "0.1.0", "-arm64-v8a.apk").unwrap().unwrap();
+		assert_eq!(found.payload.uuid, "github-asset-55501");
+		assert_eq!(found.signature.uuid, "github-asset-55502");
+		assert_eq!(found.version, "0.2.0");
 	}
 
 	#[test]
@@ -423,15 +519,15 @@ mod tests {
 
 	#[test]
 	fn only_the_exact_conventional_name_is_offered() {
-		let origin = client::origin();
+		let base = client::GITHUB_DOWNLOAD_PREFIX;
 		let two = format!(
 			r#"{{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[
-            {{"name":"open-grind-v0.2.0-arm64.apk","size":1,"uuid":"a",
-             "browser_download_url":"{origin}a.apk"}},
-            {{"name":"open-grind-v0.2.0.apk","size":1,"uuid":"b",
-             "browser_download_url":"{origin}b.apk"}},
-            {{"name":"open-grind-v0.2.0.apk.minisig","size":228,"uuid":"c",
-             "browser_download_url":"{origin}b.apk.minisig"}}]}}"#
+            {{"id":1,"name":"open-grind-v0.2.0-arm64.apk","size":1,"state":"uploaded",
+             "browser_download_url":"{base}v0.2.0/a.apk"}},
+            {{"id":2,"name":"open-grind-v0.2.0.apk","size":1,"state":"uploaded",
+             "browser_download_url":"{base}v0.2.0/b.apk"}},
+            {{"id":3,"name":"open-grind-v0.2.0.apk.minisig","size":228,"state":"uploaded",
+             "browser_download_url":"{base}v0.2.0/b.apk.minisig"}}]}}"#
 		);
 		let found = upgrade(&index(&[&two]), "0.1.0", ".apk").unwrap().unwrap();
 		assert_eq!(found.payload.name, "open-grind-v0.2.0.apk");
@@ -448,14 +544,14 @@ mod tests {
 
 	#[test]
 	fn an_implausible_payload_size_is_refused() {
-		let origin = client::origin();
+		let base = client::GITHUB_DOWNLOAD_PREFIX;
 		for size in ["0", "549755813889"] {
 			let bloated = format!(
 				r#"{{"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[
-                {{"name":"open-grind-v0.2.0.apk","size":{size},"uuid":"a",
-                 "browser_download_url":"{origin}a.apk"}},
-                {{"name":"open-grind-v0.2.0.apk.minisig","size":228,"uuid":"b",
-                 "browser_download_url":"{origin}a.apk.minisig"}}]}}"#
+                {{"id":1,"name":"open-grind-v0.2.0.apk","size":{size},"state":"uploaded",
+                 "browser_download_url":"{base}v0.2.0/a.apk"}},
+                {{"id":2,"name":"open-grind-v0.2.0.apk.minisig","size":228,"state":"uploaded",
+                 "browser_download_url":"{base}v0.2.0/a.apk.minisig"}}]}}"#
 			);
 			let error =
 				upgrade(&index(&[&bloated]), "0.1.0", ".apk").unwrap_err();

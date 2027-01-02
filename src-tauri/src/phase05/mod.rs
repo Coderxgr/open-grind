@@ -2045,11 +2045,16 @@ pub async fn backup_save_encrypted(
 	}
 }
 
-const CUSTOM_RELEASES_API: &str =
-	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/releases?limit=15";
-const CUSTOM_RAW_CARGO_LOCK_BASE: &str =
-	"https://git.opengrind.org/api/v1/repos/Coderx/open-grind/raw/src-tauri/Cargo.lock?ref=";
-const CUSTOM_REPO_PREFIX: &str = "https://git.opengrind.org/Coderx/open-grind/";
+const CUSTOM_GITHUB_RELEASES_API: &str =
+	"https://api.github.com/repos/Coderxgr/open-grind/releases?per_page=30";
+const CUSTOM_GITHUB_RAW_CARGO_LOCK_BASE: &str =
+	"https://raw.githubusercontent.com/Coderxgr/open-grind/";
+const CUSTOM_GITHUB_REPO_PREFIX: &str =
+	"https://github.com/Coderxgr/open-grind/";
+const CUSTOM_GITHUB_DOWNLOAD_PREFIX: &str =
+	"https://github.com/Coderxgr/open-grind/releases/download/";
+const GITHUB_API_VERSION_HEADER: &str = "x-github-api-version";
+const GITHUB_API_VERSION_VALUE: &str = "2022-11-28";
 
 const UPSTREAM_RELEASES_API: &str =
 	"https://git.opengrind.org/api/v1/repos/open-grind/open-grind/releases?limit=15";
@@ -2366,18 +2371,182 @@ async fn fetch_forgejo_releases_for_source(
 	Ok(out)
 }
 
-/// Fetches public release metadata from the custom Open Grind fork
-/// Forgejo repository (`https://git.opengrind.org/Coderx/open-grind/releases`).
+#[derive(Debug, Deserialize)]
+struct GitHubAsset {
+	id: u64,
+	name: String,
+	size: u64,
+	#[serde(default)]
+	state: Option<String>,
+	browser_download_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubRelease {
+	tag_name: String,
+	name: Option<String>,
+	body: Option<String>,
+	draft: Option<bool>,
+	prerelease: Option<bool>,
+	published_at: Option<String>,
+	html_url: Option<String>,
+	assets: Option<Vec<GitHubAsset>>,
+}
+
+fn classify_github_http_status(
+	status: u16,
+	rate_remaining: Option<&str>,
+) -> &'static str {
+	if status == 403 && rate_remaining == Some("0") {
+		return "rate-limited";
+	}
+	classify_release_http_status(status)
+}
+
+fn parse_github_releases_bytes(
+	body: &[u8],
+	repo_prefix: &str,
+	download_prefix: &str,
+) -> Result<Vec<OfficialReleaseSummary>, String> {
+	let raw: Vec<GitHubRelease> = serde_json::from_slice(body)
+		.map_err(|_| "invalid-metadata".to_owned())?;
+	let out = raw
+		.into_iter()
+		.filter(|r| !r.draft.unwrap_or(false))
+		.filter(|r| is_safe_git_tag(&r.tag_name))
+		.map(|r| {
+			let assets = r.assets.unwrap_or_default();
+			let arm64_apk = assets.iter().find(|a| {
+				let lower = a.name.to_ascii_lowercase();
+				a.id > 0
+					&& a.state.as_deref().unwrap_or("uploaded") == "uploaded"
+					&& lower.ends_with(".apk")
+					&& (lower.contains("arm64-v8a") || lower.contains("arm64"))
+					&& !lower.contains("debug")
+					&& a.size > 0 && a
+					.browser_download_url
+					.starts_with(download_prefix)
+					&& !a
+						.browser_download_url
+						.chars()
+						.any(|c| c.is_control() || c.is_whitespace())
+			});
+			let apk_is_arm64 = arm64_apk.is_some();
+			let html_url = r
+				.html_url
+				.filter(|u| {
+					u.starts_with(repo_prefix)
+						&& !u
+							.chars()
+							.any(|c| c.is_control() || c.is_whitespace())
+				})
+				.unwrap_or_else(|| {
+					format!("{repo_prefix}releases/tag/{}", r.tag_name)
+				});
+			OfficialReleaseSummary {
+				name: r
+					.name
+					.filter(|n| !n.trim().is_empty())
+					.unwrap_or_else(|| r.tag_name.clone()),
+				tag_name: r.tag_name,
+				body: r.body.unwrap_or_default(),
+				prerelease: r.prerelease.unwrap_or(false),
+				published_at: r.published_at,
+				html_url,
+				apk_name: arm64_apk.map(|a| a.name.clone()),
+				apk_size_bytes: arm64_apk.map(|a| a.size),
+				apk_is_arm64,
+				apk_download_url: arm64_apk
+					.map(|a| a.browser_download_url.clone()),
+				grindr_version: None,
+				release_source: "custom-fork".to_owned(),
+			}
+		})
+		.collect();
+	Ok(out)
+}
+
+async fn fetch_github_releases() -> Result<Vec<OfficialReleaseSummary>, String>
+{
+	use std::time::Duration;
+	let client = wreq::Client::builder()
+		.https_only(true)
+		.min_tls_version(wreq::tls::TlsVersion::TLS_1_2)
+		.connect_timeout(Duration::from_secs(10))
+		.read_timeout(Duration::from_secs(15))
+		.build()
+		.map_err(|_| "network-error".to_owned())?;
+	let mut resp = client
+		.get(CUSTOM_GITHUB_RELEASES_API)
+		.header(wreq::header::USER_AGENT, UPDATER_USER_AGENT)
+		.header(wreq::header::ACCEPT, "application/vnd.github+json")
+		.header(GITHUB_API_VERSION_HEADER, GITHUB_API_VERSION_VALUE)
+		.send()
+		.await
+		.map_err(|_| "network-error".to_owned())?;
+	let status = resp.status().as_u16();
+	if !resp.status().is_success() {
+		let remaining = resp
+			.headers()
+			.get("x-ratelimit-remaining")
+			.and_then(|v| v.to_str().ok());
+		return Err(classify_github_http_status(status, remaining).to_owned());
+	}
+	let mut body = Vec::new();
+	while let Some(chunk) =
+		resp.chunk().await.map_err(|_| "network-error".to_owned())?
+	{
+		if body.len().saturating_add(chunk.len()) > MAX_RELEASES_BODY_BYTES {
+			return Err("invalid-metadata".to_owned());
+		}
+		body.extend_from_slice(&chunk);
+	}
+	let mut out = parse_github_releases_bytes(
+		&body,
+		CUSTOM_GITHUB_REPO_PREFIX,
+		CUSTOM_GITHUB_DOWNLOAD_PREFIX,
+	)?;
+	if let Some(newest) = out.first_mut() {
+		let raw_lock_url = format!(
+			"{CUSTOM_GITHUB_RAW_CARGO_LOCK_BASE}{}/src-tauri/Cargo.lock",
+			newest.tag_name
+		);
+		if let Ok(mut lock_resp) = client
+			.get(&raw_lock_url)
+			.header(wreq::header::USER_AGENT, UPDATER_USER_AGENT)
+			.send()
+			.await
+		{
+			if lock_resp.status().is_success() {
+				let mut lock_body = Vec::new();
+				let mut ok = true;
+				while let Ok(Some(chunk)) = lock_resp.chunk().await {
+					if lock_body.len().saturating_add(chunk.len())
+						> MAX_CARGO_LOCK_BYTES
+					{
+						ok = false;
+						break;
+					}
+					lock_body.extend_from_slice(&chunk);
+				}
+				if ok {
+					if let Ok(text) = std::str::from_utf8(&lock_body) {
+						newest.grindr_version =
+							extract_grindr_compat_from_cargo_lock(text);
+					}
+				}
+			}
+		}
+	}
+	Ok(out)
+}
+
+/// Fetches public release metadata from the custom Open Grind GitHub
+/// repository (`https://github.com/Coderxgr/open-grind/releases`).
 #[tauri::command]
 pub async fn developer_fetch_official_releases(
 ) -> Result<Vec<OfficialReleaseSummary>, String> {
-	fetch_forgejo_releases_for_source(
-		CUSTOM_RELEASES_API,
-		CUSTOM_RAW_CARGO_LOCK_BASE,
-		CUSTOM_REPO_PREFIX,
-		"custom-fork",
-	)
-	.await
+	fetch_github_releases().await
 }
 
 /// Fetches read-only reference release metadata from the original upstream
@@ -2639,6 +2808,59 @@ version = "0.39.0"
 		assert_eq!(
 			resolve_download_category(Some("photo"), "video/mp4", true),
 			"Videos"
+		);
+	}
+
+	#[test]
+	fn parses_github_releases_and_classifies_rate_limit_036() {
+		assert_eq!(classify_github_http_status(403, Some("0")), "rate-limited");
+		assert_eq!(
+			classify_github_http_status(403, Some("59")),
+			"auth-required"
+		);
+		assert_eq!(
+			classify_github_http_status(404, None),
+			"repository-unavailable"
+		);
+		assert_eq!(classify_github_http_status(429, None), "rate-limited");
+
+		let empty = parse_github_releases_bytes(
+			b"[]",
+			CUSTOM_GITHUB_REPO_PREFIX,
+			CUSTOM_GITHUB_DOWNLOAD_PREFIX,
+		)
+		.expect("empty GitHub release list must succeed");
+		assert!(empty.is_empty());
+
+		let payload = r#"[
+			{"tag_name":"v0.1.0-rc.5","draft":true,"prerelease":true,"assets":[]},
+			{"tag_name":"v0.1.0-rc.4","name":"Open Grind v0.1.0-rc.4","body":"Notes","draft":false,"prerelease":true,"published_at":"2026-12-31T10:00:00Z","html_url":"https://github.com/Coderxgr/open-grind/releases/tag/v0.1.0-rc.4","assets":[
+				{"id":1,"name":"open-grind-v0.1.0-rc.4-arm64-debug.apk","size":1000,"state":"uploaded","browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-arm64-debug.apk"},
+				{"id":2,"name":"open-grind-v0.1.0-rc.4-armeabi-v7a.apk","size":1000,"state":"uploaded","browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-armeabi-v7a.apk"},
+				{"id":3,"name":"open-grind-v0.1.0-rc.4-arm64-v8a.apk","size":2000,"state":"starter","browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-arm64-v8a.apk"},
+				{"id":4,"name":"open-grind-v0.1.0-rc.4-arm64-v8a.apk","size":3000,"state":"uploaded","browser_download_url":"https://evil.example/open-grind-v0.1.0-rc.4-arm64-v8a.apk"},
+				{"id":5,"name":"open-grind-v0.1.0-rc.4-arm64-v8a.apk","size":31000000,"state":"uploaded","browser_download_url":"https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-arm64-v8a.apk"}
+			]}
+		]"#;
+		let parsed = parse_github_releases_bytes(
+			payload.as_bytes(),
+			CUSTOM_GITHUB_REPO_PREFIX,
+			CUSTOM_GITHUB_DOWNLOAD_PREFIX,
+		)
+		.expect("valid GitHub release list must parse");
+		assert_eq!(parsed.len(), 1);
+		let r = &parsed[0];
+		assert_eq!(r.tag_name, "v0.1.0-rc.4");
+		assert_eq!(r.release_source, "custom-fork");
+		assert!(r.apk_is_arm64);
+		assert_eq!(r.apk_size_bytes, Some(31_000_000));
+		assert_eq!(
+			r.apk_name.as_deref(),
+			Some("open-grind-v0.1.0-rc.4-arm64-v8a.apk")
+		);
+		assert_eq!(
+			r.apk_download_url.as_deref(),
+			Some("https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-arm64-v8a.apk")
 		);
 	}
 }

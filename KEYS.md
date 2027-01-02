@@ -47,7 +47,7 @@ b4O3eJHsIrOtmBqzBEKRFuNqXz/uPGHImw0=
 Releases are signed with [minisign](https://jedisct1.github.io/minisign/) key:
 
 ```
-RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+
+RWRohhJL8FJ2WDN7JiPJk2J8ZS94G7+oA4djWweUg0+EEiEGcoCRuqB/
 ```
 
 Each artifact ships a detached `.minisig` next to it — see [Verify minisign signature](./BUILDING.md#verify-minisign-signature).
@@ -57,7 +57,7 @@ Each artifact ships a detached `.minisig` next to it — see [Verify minisign si
 Android JKS SHA-256 fingerprint:
 
 ```
-2805fdd8f0badb9424d3244c5e5b3473cef5b8798ec1117382e89eda45c3658c
+ba5669c8d357b73ef4fbdc5decfb9e1f08b9b09b3ef7b4171c32bae2442ff4a7
 ```
 
 Apple Developer team ID:

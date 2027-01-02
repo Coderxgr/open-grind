@@ -91,6 +91,14 @@ describe("Developer Settings page — Official Open Grind source (034.2)", () =>
 		);
 		expect(headings[0]).toBe("INFORMATION");
 		expect(headings[1]).toBe("UPDATE");
+		expect(headings[2]).toBe("DEVELOPER TOOLS");
+
+		const toolsSection = view.container.querySelectorAll("section")[2]!;
+		expect(toolsSection.textContent).toContain("Demo Mode");
+		expect(toolsSection.textContent).toContain("Network Status");
+		expect(
+			toolsSection.querySelector('a[href="/settings/app/network"]'),
+		).not.toBeNull();
 
 		const infoSection = view.container.querySelectorAll("section")[0]!;
 		const infoLabels = [

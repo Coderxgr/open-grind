@@ -409,7 +409,7 @@ Published artifacts are signed with [minisign](https://jedisct1.github.io/minisi
 ```bash
 PUBLISHED=/path/to/file
 
-if minisign -Vm "$PUBLISHED" -P RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+; then
+if minisign -Vm "$PUBLISHED" -P RWRohhJL8FJ2WDN7JiPJk2J8ZS94G7+oA4djWweUg0+EEiEGcoCRuqB/; then
   echo "✓ signature valid and verified"
 else
   echo "✗ signature invalid, do not install this" >&2
@@ -420,7 +420,7 @@ fi
 Releases after v0.1.0-rc.2.1 also have a signed `SHA256SUMS`, which names the commit and the hash of every file. Download it and `SHA256SUMS.minisig` next to the files you want to check:
 
 ```bash
-minisign -Vm SHA256SUMS -P RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+ &&
+minisign -Vm SHA256SUMS -P RWRohhJL8FJ2WDN7JiPJk2J8ZS94G7+oA4djWweUg0+EEiEGcoCRuqB/ &&
   sha256sum --ignore-missing -c SHA256SUMS
 ```
 

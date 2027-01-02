@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FingerprintIcon from "phosphor-svelte/lib/FingerprintIcon";
 	import LockSimpleIcon from "phosphor-svelte/lib/LockSimpleIcon";
+	import { onDestroy } from "svelte";
 
 	import { lockedChatsStore } from "#lib/chat/phase02/locked-chats.svelte.ts";
 	import { Button } from "#lib/components/ui/button/index.ts";
@@ -9,15 +10,18 @@
 	import { t } from "#lib/i18n/index.ts";
 	import { securityState } from "#lib/security/security.svelte.ts";
 
-	let {
-		onAuthorized,
-	}: {
-		onAuthorized?: () => void;
-	} = $props();
+	let { onAuthorized }: { onAuthorized?: () => void } = $props();
 
 	let pin = $state("");
 	let busy = $state(false);
 	let errorText = $state<string | null>(null);
+	let mounted = true;
+
+	onDestroy(() => {
+		mounted = false;
+		pin = "";
+		errorText = null;
+	});
 
 	const sec = $derived(securityState());
 	const hasAppPin = $derived(sec.appLockEnabled && sec.hasPin);
@@ -28,7 +32,7 @@
 	);
 
 	async function unlockWithPin(): Promise<void> {
-		if (busy || pin.length < 6) {
+		if (busy || lockedChatsStore.authenticating || pin.length < 6) {
 			errorText = t("chat.inboxViews.lockedAuthError");
 			return;
 		}
@@ -36,38 +40,52 @@
 		errorText = null;
 		const candidate = pin;
 		pin = "";
+		const startProfileId = lockedChatsStore.profileId;
 		try {
 			await lockedChatsStore.authorizeWithPin(candidate);
-			onAuthorized?.();
+			if (!mounted || lockedChatsStore.profileId !== startProfileId)
+				return;
+			if (lockedChatsStore.authorized) {
+				onAuthorized?.();
+			}
 		} catch {
+			if (!mounted || lockedChatsStore.profileId !== startProfileId)
+				return;
 			errorText = t("chat.inboxViews.lockedAuthError");
 		} finally {
-			busy = false;
+			if (mounted) busy = false;
 		}
 	}
 
 	async function unlockWithBiometric(): Promise<void> {
-		if (busy || !canBiometric) return;
+		if (busy || lockedChatsStore.authenticating || !canBiometric) return;
 		busy = true;
 		errorText = null;
+		const startProfileId = lockedChatsStore.profileId;
 		try {
 			await lockedChatsStore.authorizeWithBiometric({
 				title: t("chat.inboxViews.lockedAuthHeading"),
 				subtitle: t("chat.inboxViews.lockedAuthDescription"),
 				cancelLabel: t("chat.inboxViews.lockedCancel"),
 			});
-			onAuthorized?.();
+			if (!mounted || lockedChatsStore.profileId !== startProfileId)
+				return;
+			if (lockedChatsStore.authorized) {
+				onAuthorized?.();
+			}
 		} catch {
+			if (!mounted || lockedChatsStore.profileId !== startProfileId)
+				return;
 			errorText = t("chat.inboxViews.lockedAuthError");
 		} finally {
-			busy = false;
+			if (mounted) busy = false;
 		}
 	}
 </script>
 
 <div
 	data-slot="locked-chats-gate"
-	class="m-auto flex w-full max-w-xs flex-col items-center gap-4 px-4 py-8 text-center"
+	class="mx-auto my-8 flex w-full max-w-xs shrink-0 flex-col items-center gap-4 px-4 py-6 text-center"
 >
 	<div
 		class="flex size-14 items-center justify-center rounded-2xl border border-border bg-card"
@@ -96,9 +114,17 @@
 		</Button>
 	{:else}
 		<Input
-			type="password"
+			type="text"
+			name="local-app-pin"
 			inputmode="numeric"
 			autocomplete="off"
+			autocapitalize="off"
+			autocorrect="off"
+			spellcheck={false}
+			data-lpignore="true"
+			data-1p-ignore="true"
+			data-form-type="other"
+			data-slot="local-app-pin-input"
 			maxlength={12}
 			aria-label={t("chat.inboxViews.lockedEnterPin")}
 			placeholder={t("chat.inboxViews.lockedEnterPin")}
@@ -114,11 +140,16 @@
 					void unlockWithPin();
 				}
 			}}
+			style="-webkit-text-security: disc;"
 			class="text-center font-mono tracking-widest"
 		/>
-		{#if errorText}
-			<p role="alert" class="text-sm text-destructive">{errorText}</p>
-		{/if}
+		<p
+			role="alert"
+			class="min-h-5 text-sm text-destructive"
+			aria-live="polite"
+		>
+			{errorText ?? ""}
+		</p>
 		<Button
 			type="button"
 			class="w-full"

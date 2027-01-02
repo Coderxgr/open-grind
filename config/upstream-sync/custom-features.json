@@ -2758,6 +2758,254 @@
 			"regression_tests": [
 				"src/routes/(protected)/(navbar)/settings/(subpage)/account/account-guidance-back-navigation.svelte.test.ts"
 			]
+		},
+		{
+			"id": "CF-GITHUB-PUBLIC-UPDATE-PROVIDER",
+			"category": "UPDATE_CENTER",
+			"name": "GitHub Public Releases API Provider for Custom App Updates",
+			"status": "CODE_COMPLETE_PENDING_LIVE_RELEASE",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src-tauri/src/api/update/component.rs",
+				"src-tauri/src/api/update/client.rs",
+				"src-tauri/src/api/update/commands.rs"
+			],
+			"regression_tests": [
+				"src-tauri/src/api/update/client.rs",
+				"src-tauri/src/api/update/component.rs"
+			]
+		},
+		{
+			"id": "CF-PRIVACY-UPDATE-GITHUB-SOURCE",
+			"category": "UPDATE_CENTER",
+			"name": "Settings > Privacy > Update GitHub Releases Source Routing",
+			"status": "CODE_COMPLETE_PENDING_LIVE_RELEASE",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/custom-update/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-helpers.ts",
+				"src/lib/i18n/locales/en/settings.json"
+			],
+			"regression_tests": ["src/lib/updates/update-center-0341.test.ts"]
+		},
+		{
+			"id": "CF-GITHUB-RELEASE-METADATA-PARSER",
+			"category": "UPDATE_CENTER",
+			"name": "GitHub Releases JSON Parser with Numeric Asset IDs, Upload State, and Empty Release Handling",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src-tauri/src/api/update/release.rs",
+				"src-tauri/src/phase05/mod.rs"
+			],
+			"regression_tests": [
+				"src-tauri/src/api/update/release.rs",
+				"src-tauri/src/phase05/mod.rs"
+			]
+		},
+		{
+			"id": "FIX-GITHUB-RELEASE-SECURE-REDIRECTS",
+			"category": "SECURITY",
+			"name": "Allowlisted HTTPS-Only Redirect Validation for GitHub Release Asset Downloads",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": ["src-tauri/src/api/update/client.rs"],
+			"regression_tests": ["src-tauri/src/api/update/client.rs"]
+		},
+		{
+			"id": "FIX-GITHUB-UPDATE-CACHE-MIGRATION",
+			"category": "UPDATE_CENTER",
+			"name": "Bump Custom Update Cache to v4 and Purge Legacy Forgejo Entries",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "MODERATE",
+			"source_modules": ["src/lib/updates/changelog.ts"],
+			"regression_tests": ["src/lib/updates/update-center-0341.test.ts"]
+		},
+		{
+			"id": "POLICY-CUSTOM-RELEASE-SIGNATURE-VERIFICATION",
+			"category": "SECURITY_POLICY",
+			"name": "Mandatory Custom Ed25519 Minisign Verification and Production Keystore Pinning",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src-tauri/src/api/update/verify.rs",
+				"KEYS.md",
+				"BUILDING.md"
+			],
+			"regression_tests": ["src-tauri/src/api/update/verify.rs"]
+		},
+		{
+			"id": "POLICY-OFFICIAL-UPSTREAM-REFERENCE-ONLY",
+			"category": "SECURITY_POLICY",
+			"name": "Official Upstream Releases Remain Reference-Only on Forgejo and Are Never Installed Over Custom Builds",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src-tauri/src/phase05/mod.rs",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/UpstreamReferenceCard.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-helpers.ts"
+			],
+			"regression_tests": ["src/lib/updates/update-center-0341.test.ts"]
+		},
+		{
+			"id": "FIX-DEVELOPER-SETTINGS-VISIBILITY",
+			"category": "SETTINGS_UI",
+			"name": "Restore For Developers Section and Reactive Developer Settings Row on Main Settings Screen",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(me)/+page.svelte",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src/lib/i18n/locales/en/settings.json"
+			],
+			"regression_tests": [
+				"src/lib/updates/developer-mode.test.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-page.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-DEVELOPER-MODE-PREFERENCE-PERSISTENCE",
+			"category": "SETTINGS_STATE",
+			"name": "Device-Scoped Developer Mode Preference Persistence with Safe Legacy Key Migration",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": ["src/lib/updates/developer-mode.svelte.ts"],
+			"regression_tests": ["src/lib/updates/developer-mode.test.ts"]
+		},
+		{
+			"id": "CF-PUBLIC-DEVELOPER-MODE-ACTIVATION",
+			"category": "SETTINGS_UI",
+			"name": "Runtime Developer Mode Activation Toggle Accessible in Both Public and Developer APKs",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(me)/+page.svelte",
+				"src/lib/updates/developer-mode.svelte.ts"
+			],
+			"regression_tests": ["src/lib/updates/developer-mode.test.ts"]
+		},
+		{
+			"id": "POLICY-DEVELOPER-MODE-DEFAULT-OFF",
+			"category": "SECURITY_POLICY",
+			"name": "Developer Mode Defaults to OFF for New Public Installations Until Explicitly Enabled",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/updates/developer-mode.svelte.ts",
+				"vite.config.mjs"
+			],
+			"regression_tests": ["src/lib/updates/developer-mode.test.ts"]
+		},
+		{
+			"id": "POLICY-DEVELOPER-SETTINGS-BUILD-SAFETY",
+			"category": "SECURITY_POLICY",
+			"name": "Release Builds Expose Only Safe Developer Settings Without Debuggable Runtime or Unsafe Tools",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src-tauri/gen/android/app/build.gradle.kts"
+			],
+			"regression_tests": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-page.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-LOCKED-CHAT-SCREEN-BLINKING",
+			"category": "CHAT_SECURITY",
+			"name": "Eliminate Locked Chats Blinking and Vertical Jumping During Open and Background Refresh",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/ConversationsList.svelte",
+				"src/routes/(protected)/chat/LockedChatsGate.svelte"
+			],
+			"regression_tests": [
+				"src/lib/chat/phase02/locked-chats-039.test.ts"
+			]
+		},
+		{
+			"id": "FIX-LOCKED-CHAT-STATE-STABILITY",
+			"category": "CHAT_SECURITY",
+			"name": "Explicit Mutually Exclusive Locked Chats View State Machine",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/lib/chat/phase02/locked-chats.svelte.ts",
+				"src/routes/(protected)/chat/ConversationsList.svelte"
+			],
+			"regression_tests": [
+				"src/lib/chat/phase02/locked-chats-039.test.ts"
+			]
+		},
+		{
+			"id": "FIX-LOCKED-CHAT-LOADING-STATE-ISOLATION",
+			"category": "CHAT_SECURITY",
+			"name": "Isolate Locked Chats Gate from Inbox Pagination Skeletons and Pull-to-Refresh",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/ConversationsList.svelte"
+			],
+			"regression_tests": [
+				"src/routes/(protected)/chat/ConversationsList.svelte.test.ts"
+			]
+		},
+		{
+			"id": "FIX-LOCAL-APP-PIN-AUTOFILL",
+			"category": "SECURITY",
+			"name": "Prevent Google Password Manager from Treating Local App PIN as Website Credentials",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "HIGH",
+			"source_modules": [
+				"src/routes/(protected)/chat/LockedChatsGate.svelte"
+			],
+			"regression_tests": [
+				"src/lib/chat/phase02/locked-chats-039.test.ts"
+			]
+		},
+		{
+			"id": "FIX-LOCKED-CHAT-AUTH-CALLBACK-ISOLATION",
+			"category": "SECURITY",
+			"name": "Epoch and Account-Scoped Guard Against Stale or Duplicate Locked Chats Auth Callbacks",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "CRITICAL",
+			"source_modules": [
+				"src/lib/chat/phase02/locked-chats.svelte.ts",
+				"src/routes/(protected)/chat/LockedChatsGate.svelte"
+			],
+			"regression_tests": [
+				"src/lib/chat/phase02/locked-chats-039.test.ts"
+			]
+		},
+		{
+			"id": "FIX-REMOVE-DUPLICATE-DEMO-MODE-APP-SETTINGS",
+			"category": "SETTINGS_UI",
+			"name": "Remove Duplicate Demo Mode Toggle Row from App Settings",
+			"status": "CODE_COMPLETE_AUTOMATED_PASS",
+			"risk_if_touched": "LOW",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/+page.svelte"
+			],
+			"regression_tests": [
+				"src/lib/demo-mode/demo-mode.test.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-page.svelte.test.ts"
+			]
+		},
+		{
+			"id": "POLICY-DEMO-MODE-DEVELOPER-SETTINGS-ONLY",
+			"category": "POLICY",
+			"name": "Keep Demo Mode Toggle Exclusively Inside Developer Settings Without Removing Underlying Store",
+			"status": "ACTIVE_POLICY",
+			"risk_if_touched": "MODERATE",
+			"source_modules": [
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/+page.svelte",
+				"src/lib/demo-mode/demo-mode.svelte.ts"
+			],
+			"regression_tests": [
+				"src/lib/demo-mode/ux-fixes-032.test.ts",
+				"src/routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-page.svelte.test.ts"
+			]
 		}
 	]
 }

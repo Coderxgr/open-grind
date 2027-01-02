@@ -12,7 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const linkOpener = vi.hoisted(() => ({ openExternalLink: vi.fn() }));
 const tauriCore = vi.hoisted(() => ({
-	backButtonCallback: null as ((payload: { canGoBack: boolean }) => void) | null,
+	backButtonCallback: null as
+		| ((payload: { canGoBack: boolean }) => void)
+		| null,
 	addPluginListener: vi.fn(
 		(
 			plugin: string,
@@ -114,11 +116,12 @@ describe("OPEN-GRIND-ACCOUNT-DIALOG-NAVIGATION-FIX-032.2", () => {
 			"Delete account",
 		]);
 		expect(
-			container
-				.querySelector('[data-slot="account-item-deleteAccount"]')
+			container.querySelector('[data-slot="account-item-deleteAccount"]')
 				?.className,
 		).toContain("text-destructive");
-		expect(document.querySelector('[data-slot="demo-mode-overlay"]')).toBeNull();
+		expect(
+			document.querySelector('[data-slot="demo-mode-overlay"]'),
+		).toBeNull();
 	});
 
 	it.each(DIALOG_CASES)(
@@ -146,7 +149,9 @@ describe("OPEN-GRIND-ACCOUNT-DIALOG-NAVIGATION-FIX-032.2", () => {
 			tauriCore.backButtonCallback?.({ canGoBack: true });
 			await tick();
 
-			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			await waitFor(() =>
+				expect(screen.queryByRole("dialog")).toBeNull(),
+			);
 			expect(historyBackSpy).not.toHaveBeenCalled();
 			expect(calls.begin).toBe(0);
 			expect(calls.commit).toBe(0);
@@ -211,7 +216,9 @@ describe("OPEN-GRIND-ACCOUNT-DIALOG-NAVIGATION-FIX-032.2", () => {
 			await fireEvent.click(screen.getByRole("button", { name: row }));
 			await tick();
 
-			const footer = document.querySelector('[data-slot="dialog-footer"]');
+			const footer = document.querySelector(
+				'[data-slot="dialog-footer"]',
+			);
 			expect(footer).not.toBeNull();
 			expect(footer?.className).toContain("flex-row");
 			expect(footer?.className).toContain("flex-wrap-reverse");
@@ -234,7 +241,9 @@ describe("OPEN-GRIND-ACCOUNT-DIALOG-NAVIGATION-FIX-032.2", () => {
 			expect(screen.getByRole("dialog")).toBeTruthy();
 
 			await fireEvent.click(closeButton);
-			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			await waitFor(() =>
+				expect(screen.queryByRole("dialog")).toBeNull(),
+			);
 		},
 	);
 

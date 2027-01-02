@@ -2,22 +2,15 @@
 	import { page } from "$app/state";
 	import ArrowSquareOutIcon from "phosphor-svelte/lib/ArrowSquareOutIcon";
 	import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
-	import { onMount } from "svelte";
 	import type { IconComponentProps } from "phosphor-svelte";
 
 	import * as Item from "#lib/components/ui/item/index.ts";
 	import Link from "#lib/components/ui/link/Link.svelte";
-	import { Switch } from "#lib/components/ui/switch/index.ts";
-	import { demoModeStore } from "#lib/demo-mode/demo-mode.svelte.ts";
 	import { t } from "#lib/i18n/index.ts";
 	import { disguiseAvailable } from "#lib/platform/disguise.svelte.ts";
 	import { RovingFocusState } from "#lib/util/roving-focus-state.svelte.ts";
 	import LanguageSetting from "./LanguageSetting.svelte";
 	import { updateSettingsOffered } from "./updates/update-settings-offered";
-
-	onMount(() => {
-		demoModeStore.load();
-	});
 
 	const rowId = $props.id();
 
@@ -120,25 +113,6 @@
 {/snippet}
 <div class="contents" {@attach links.container}>
 	<LanguageSetting {@attach links.item(LANGUAGE)} />
-	<Item.Root variant="outline">
-		<Item.Content class="min-w-0">
-			<Item.Title class="inline-block max-w-full min-w-0 truncate">
-				<a href="/settings/app/demo" class="hover:underline">
-					{t("settings.demoMode.title")}
-				</a>
-			</Item.Title>
-			<Item.Description>
-				{t("settings.demoMode.description")}
-			</Item.Description>
-		</Item.Content>
-		<Item.Actions class="min-w-0">
-			<Switch
-				checked={demoModeStore.active}
-				onCheckedChange={(checked) => demoModeStore.setEnabled(checked)}
-				aria-label={t("settings.demoMode.enableToggle")}
-			/>
-		</Item.Actions>
-	</Item.Root>
 	<span role="separator"></span>
 	{#each subscreens as subscreen (subscreen.href)}
 		{@render linkItem(subscreen)}

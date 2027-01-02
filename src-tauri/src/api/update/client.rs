@@ -1,11 +1,23 @@
 use std::time::Duration;
 
-use wreq::header::{HeaderValue, ACCEPT_ENCODING};
+use wreq::header::{HeaderValue, ACCEPT, ACCEPT_ENCODING, USER_AGENT};
 use wreq::{redirect, Client, RequestBuilder, Response};
 
+use super::component::{Component, Provider};
 use super::error::UpdateError;
 
 const RELEASE_ORIGIN: &str = "https://git.opengrind.org/";
+pub const GITHUB_API_ORIGIN: &str = "https://api.github.com/";
+pub const GITHUB_DOWNLOAD_PREFIX: &str =
+	"https://github.com/Coderxgr/open-grind/releases/download/";
+const GITHUB_API_VERSION_HEADER: &str = "x-github-api-version";
+const GITHUB_API_VERSION_VALUE: &str = "2022-11-28";
+const GITHUB_USER_AGENT: &str = "OpenGrind-Updater/0.1.0-rc.4";
+const GITHUB_ASSET_HOSTS: &[&str] = &[
+	"objects.githubusercontent.com",
+	"release-assets.githubusercontent.com",
+	"github-releases.githubusercontent.com",
+];
 
 pub fn origin() -> String {
 	super::dev::origin().unwrap_or_else(|| RELEASE_ORIGIN.to_owned())
@@ -26,11 +38,96 @@ pub fn build() -> Result<Client, UpdateError> {
 		.map_err(|e| UpdateError::Network(e.to_string()))
 }
 
+pub fn build_github() -> Result<Client, UpdateError> {
+	Client::builder()
+		.https_only(true)
+		.min_tls_version(wreq::tls::TlsVersion::TLS_1_2)
+		.redirect(github_redirects_only())
+		.referer(false)
+		.connect_timeout(Duration::from_secs(15))
+		.read_timeout(Duration::from_secs(30))
+		.pool_idle_timeout(Duration::from_secs(10))
+		.pool_max_idle_per_host(1)
+		.build()
+		.map_err(|e| UpdateError::Network(e.to_string()))
+}
+
+pub fn build_for_component(
+	component: &Component,
+) -> Result<Client, UpdateError> {
+	match component.provider {
+		Provider::GitHub => build_github(),
+		Provider::Forgejo => build(),
+	}
+}
+
 // Identity encoding keeps a 206 body a byte range of the real file.
 pub fn get(client: &Client, url: &str) -> RequestBuilder {
 	client
 		.get(url)
 		.header(ACCEPT_ENCODING, HeaderValue::from_static("identity"))
+}
+
+pub fn get_github_api(client: &Client, url: &str) -> RequestBuilder {
+	client
+		.get(url)
+		.header(ACCEPT_ENCODING, HeaderValue::from_static("identity"))
+		.header(
+			ACCEPT,
+			HeaderValue::from_static("application/vnd.github+json"),
+		)
+		.header(USER_AGENT, HeaderValue::from_static(GITHUB_USER_AGENT))
+		.header(
+			GITHUB_API_VERSION_HEADER,
+			HeaderValue::from_static(GITHUB_API_VERSION_VALUE),
+		)
+}
+
+fn github_redirects_only() -> redirect::Policy {
+	redirect::Policy::custom(move |attempt| {
+		match follow_github_redirect(
+			attempt.url().as_str(),
+			attempt.previous().len(),
+		) {
+			Ok(()) => attempt.follow(),
+			Err(refusal) => attempt.error(refusal),
+		}
+	})
+}
+
+fn split_https_authority_and_path(url: &str) -> Option<(&str, &str)> {
+	if url.contains(|c: char| c.is_control() || c.is_whitespace()) {
+		return None;
+	}
+	let rest = url.strip_prefix("https://")?;
+	let (authority, path) = rest.split_once('/')?;
+	if authority.is_empty()
+		|| authority.contains('@')
+		|| authority.contains(':')
+	{
+		return None;
+	}
+	Some((authority, path))
+}
+
+fn follow_github_redirect(url: &str, hops: usize) -> Result<(), &'static str> {
+	if hops >= 5 {
+		return Err("too many redirects");
+	}
+	let Some((authority, path)) = split_https_authority_and_path(url) else {
+		return Err("redirect must be clean HTTPS without userinfo");
+	};
+	let host = authority.to_ascii_lowercase();
+	let allowed = (host == "api.github.com"
+		&& path.starts_with("repos/Coderxgr/open-grind/"))
+		|| (host == "github.com"
+			&& path.starts_with("Coderxgr/open-grind/releases/"))
+		|| GITHUB_ASSET_HOSTS.contains(&host.as_str());
+	if allowed {
+		Ok(())
+	} else {
+		Err("redirect leaves approved GitHub hosts")
+	}
 }
 
 fn release_origin_only(origin: String) -> redirect::Policy {
@@ -89,6 +186,31 @@ pub fn assert_release_origin(url: &str) -> Result<(), UpdateError> {
 		Ok(())
 	} else {
 		Err(UpdateError::ForeignUrl(url.to_owned()))
+	}
+}
+
+pub fn assert_github_asset_url(url: &str) -> Result<(), UpdateError> {
+	let Some((authority, path)) = split_https_authority_and_path(url) else {
+		return Err(UpdateError::ForeignUrl(url.to_owned()));
+	};
+	let host = authority.to_ascii_lowercase();
+	let sane = host == "github.com"
+		&& url.starts_with(GITHUB_DOWNLOAD_PREFIX)
+		&& path.len() > "Coderxgr/open-grind/releases/download/".len();
+	if sane {
+		Ok(())
+	} else {
+		Err(UpdateError::ForeignUrl(url.to_owned()))
+	}
+}
+
+pub fn assert_component_asset_url(
+	component: &Component,
+	url: &str,
+) -> Result<(), UpdateError> {
+	match component.provider {
+		Provider::GitHub => assert_github_asset_url(url),
+		Provider::Forgejo => assert_release_origin(url),
 	}
 }
 
@@ -168,6 +290,47 @@ mod tests {
 			assert!(
 				follow_redirect(&origin, url, 0).is_err(),
 				"followed {url}"
+			);
+		}
+	}
+
+	#[test]
+	fn github_redirects_allow_only_approved_https_asset_hosts() {
+		assert!(assert_github_asset_url(
+			"https://github.com/Coderxgr/open-grind/releases/download/v0.1.0-rc.4/open-grind-v0.1.0-rc.4-arm64-v8a.apk"
+		)
+		.is_ok());
+		assert!(assert_github_asset_url(
+			"https://github.com/other/repo/releases/download/v1/app.apk"
+		)
+		.is_err());
+		assert!(follow_github_redirect(
+			"https://objects.githubusercontent.com/github-production-release-asset-123/abc",
+			0
+		)
+		.is_ok());
+		assert!(follow_github_redirect(
+			"https://release-assets.githubusercontent.com/github-production-release-asset-123/abc",
+			4
+		)
+		.is_ok());
+		assert!(follow_github_redirect(
+			"https://objects.githubusercontent.com/abc",
+			5
+		)
+		.is_err());
+		for blocked in [
+			"http://objects.githubusercontent.com/abc",
+			"https://evil.example/app.apk",
+			"https://github.com/other/repo/releases/download/v1/app.apk",
+			"https://objects.githubusercontent.com@evil.example/abc",
+			"https://127.0.0.1/app.apk",
+			"https://objects.githubusercontent.com:8443/abc",
+			"https://objects.githubusercontent.com/abc\nHost: evil",
+		] {
+			assert!(
+				follow_github_redirect(blocked, 0).is_err(),
+				"followed blocked {blocked}"
 			);
 		}
 	}

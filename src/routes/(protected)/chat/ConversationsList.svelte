@@ -6,7 +6,10 @@
 	import { getSharedAlbumsState } from "#lib/albums/shared-albums-state.svelte.ts";
 	import { getConversations } from "#lib/chat/conversations-context.svelte.ts";
 	import { InboxPhase02Controller } from "#lib/chat/phase02/inbox-controller.svelte.ts";
-	import { lockedChatsStore } from "#lib/chat/phase02/locked-chats.svelte.ts";
+	import {
+		isLockedGateState,
+		lockedChatsStore,
+	} from "#lib/chat/phase02/locked-chats.svelte.ts";
 	import ApiErrorDisplay from "#lib/components/feedback/ApiErrorDisplay.svelte";
 	import DataRefreshControl from "#lib/components/feedback/DataRefreshControl.svelte";
 	import { escapeMeansBack } from "#lib/components/navigation/escape-back.ts";
@@ -26,6 +29,12 @@
 	import { restoreScrollOnce } from "#lib/util/scroll-restore.svelte.ts";
 	import { SelectionSet } from "#lib/util/selection.svelte.ts";
 	import type { ConversationsState } from "#lib/chat/conversations-state.svelte.ts";
+	import {
+		compensateScrollPadding,
+		CONVERSATION_LINK,
+		rowOf as findRow,
+		rowCells,
+	} from "./conversations-list-helpers.ts";
 	import ConversationsPagingTail from "./ConversationsPagingTail.svelte";
 	import ConversationsSelectionBar from "./ConversationsSelectionBar.svelte";
 	import DeleteConversationsDialog from "./DeleteConversationsDialog.svelte";
@@ -47,10 +56,6 @@
 	} = $props();
 
 	const EAGER_COUNT = 10;
-	const SOLE_ROW_CELL =
-		'[data-slot="conversation-placeholder"], [data-slot="profile-item-selection-toggle"]';
-	const CONVERSATION_LINK = '[data-slot="profile-item-link"]';
-	const ROW_CELLS = 'a[href], [data-slot="conversation-actions"]';
 
 	const conversations: ConversationsState = getConversations();
 	const mobile = below("split");
@@ -92,6 +97,17 @@
 	const displayedEntries = $derived(
 		phase02.filterEntries(conversations.entries),
 	);
+	const isLockedView = $derived(phase02.activeView === "locked");
+	const lockedViewState = $derived(
+		isLockedView
+			? lockedChatsStore.viewState({
+					entryCount: displayedEntries.length,
+					loading: conversations.loading,
+					error: Boolean(conversations.error),
+				})
+			: null,
+	);
+	const isLockedGateActive = $derived(isLockedGateState(lockedViewState));
 
 	$effect(() => {
 		if (!covered) conversations.noteListViewed();
@@ -100,14 +116,6 @@
 	let container: HTMLDivElement | null = $state(null);
 
 	restoreScrollOnce({ container: () => container, state: conversations });
-
-	function rowCells(row: HTMLElement): HTMLElement[] {
-		const sole = row.querySelector<HTMLElement>(SOLE_ROW_CELL);
-		if (sole !== null) return [sole];
-		return [...row.querySelectorAll<HTMLElement>(ROW_CELLS)].filter(
-			(cell) => cell.getClientRects().length > 0,
-		);
-	}
 
 	const roving = new RovingFocusState({
 		keys: () =>
@@ -120,13 +128,7 @@
 	});
 	let rows: HTMLDivElement | null = $state(null);
 
-	function rowOf(conversationId: RovingKey): HTMLElement | null {
-		return (
-			rows?.querySelector<HTMLElement>(
-				`[data-conversation-id="${CSS.escape(String(conversationId))}"]`,
-			) ?? null
-		);
-	}
+	const rowOf = (conversationId: RovingKey) => findRow(rows, conversationId);
 
 	function focusConversationLink(conversationId: RovingKey) {
 		const row = rowOf(conversationId);
@@ -154,20 +156,7 @@
 			focusConversationLink(conversationId);
 	});
 
-	async function compensateScroll() {
-		if (!container) return;
-		const paddingBefore = parseFloat(
-			getComputedStyle(container).paddingTop,
-		);
-		const scrollBefore = container.scrollTop;
-		await tick();
-		if (!container) return;
-		const delta =
-			parseFloat(getComputedStyle(container).paddingTop) - paddingBefore;
-		if (delta !== 0) {
-			container.scrollTop = Math.max(0, scrollBefore + delta);
-		}
-	}
+	const compensateScroll = () => compensateScrollPadding(() => container);
 
 	const selectedEntries = $derived(
 		conversations.entries.filter((entry) =>
@@ -351,7 +340,7 @@
 			hidden={selecting || activeInboxSection === "albums"}
 			locked={filtersLocked}
 		/>
-		{#if activeInboxSection === "messages" && !conversations.loading && (conversations.entries.length > 0 || !conversations.error)}
+		{#if activeInboxSection === "messages" && !isLockedGateActive && !conversations.loading && (conversations.entries.length > 0 || !conversations.error)}
 			<DataRefreshControl
 				container={covered ? null : container}
 				updating={conversations.refreshing}
@@ -499,72 +488,90 @@
 							</div>
 						</div>
 					{/if}
-					{#if phase02.activeView === "locked" && !lockedChatsStore.authorized}
+					{#if lockedViewState === "INITIALIZING"}
+						<div
+							data-slot="locked-chats-initializing"
+							role="status"
+							class="mx-auto my-12 flex w-full max-w-xs flex-col items-center gap-3 px-4 py-6 text-center"
+						>
+							<p class="text-sm text-muted-foreground">
+								{t("chat.inboxViews.lockedAuthHeading")}
+							</p>
+						</div>
+					{:else if isLockedGateActive}
 						<LockedChatsGate />
-					{:else if displayedEntries.length === 0 && phase02.activeView !== "inbox"}
+					{:else if lockedViewState === "AUTHENTICATED_EMPTY"}
+						<div
+							data-slot="locked-chats-empty"
+							class="flex flex-col items-center gap-1 py-12 text-center"
+						>
+							<p class="text-sm font-medium">
+								{t("chat.inboxViews.lockedEmptyTitle")}
+							</p>
+							<p class="text-xs text-muted-foreground">
+								{t("chat.inboxViews.lockedEmptyDescription")}
+							</p>
+						</div>
+					{:else if displayedEntries.length === 0 && phase02.activeView === "archived"}
 						<div
 							class="flex flex-col items-center gap-1 py-12 text-center"
 						>
 							<p class="text-sm font-medium">
-								{phase02.activeView === "archived"
-									? t("chat.inboxViews.archivedEmptyTitle")
-									: t("chat.inboxViews.lockedEmptyTitle")}
+								{t("chat.inboxViews.archivedEmptyTitle")}
 							</p>
 							<p class="text-xs text-muted-foreground">
-								{phase02.activeView === "archived"
-									? t(
-											"chat.inboxViews.archivedEmptyDescription",
-										)
-									: t(
-											"chat.inboxViews.lockedEmptyDescription",
-										)}
+								{t("chat.inboxViews.archivedEmptyDescription")}
 							</p>
 						</div>
 					{/if}
-					<div
-						bind:this={rows}
-						role="grid"
-						aria-label={t("shell.navBar.tabs.inbox")}
-						aria-rowcount={conversations.nextPage === null
-							? undefined
-							: -1}
-						class="flex flex-col gap-1 empty:hidden"
-						{@attach roving.container}
-					>
-						{#each displayedEntries as conversation, i (conversation.data.conversationId)}
-							{@const conversationId =
-								conversation.data.conversationId}
-							<div
-								data-slot="conversation-row"
-								data-conversation-id={conversationId}
-								{@attach roving.item(conversationId)}
-							>
-								<LazyConversation
-									{conversation}
-									eager={i < EAGER_COUNT}
-									queue={mountQueue}
-									selection={selecting ? selection : null}
-									onEnterSelection={mobile.current &&
-									phase02.activeView !== "locked"
-										? () =>
-												void enterSelection(
-													conversationId,
-												)
-										: undefined}
-									onRequestDelete={() =>
-										requestDelete([conversationId])}
-								/>
-							</div>
-						{/each}
-					</div>
-					<ConversationsPagingTail
-						paging={conversations.paging}
-						hasMore={conversations.nextPage !== null}
-						listEmpty={conversations.entries.length === 0}
-						filtered={conversations.filters.filtered}
-						refreshing={conversations.refreshing}
-						suppressAutoSkeleton={conversations.suppressAutoPagingSkeleton}
-					/>
+					{#if !isLockedGateActive}
+						<div
+							bind:this={rows}
+							role="grid"
+							aria-label={t("shell.navBar.tabs.inbox")}
+							aria-rowcount={conversations.nextPage === null
+								? undefined
+								: -1}
+							class="flex flex-col gap-1 empty:hidden"
+							{@attach roving.container}
+						>
+							{#each displayedEntries as conversation, i (conversation.data.conversationId)}
+								{@const conversationId =
+									conversation.data.conversationId}
+								<div
+									data-slot="conversation-row"
+									data-conversation-id={conversationId}
+									{@attach roving.item(conversationId)}
+								>
+									<LazyConversation
+										{conversation}
+										eager={i < EAGER_COUNT}
+										queue={mountQueue}
+										selection={selecting ? selection : null}
+										onEnterSelection={mobile.current &&
+										phase02.activeView !== "locked"
+											? () =>
+													void enterSelection(
+														conversationId,
+													)
+											: undefined}
+										onRequestDelete={() =>
+											requestDelete([conversationId])}
+									/>
+								</div>
+							{/each}
+						</div>
+						{#if !isLockedView}
+							<ConversationsPagingTail
+								paging={conversations.paging}
+								hasMore={conversations.nextPage !== null}
+								listEmpty={conversations.entries.length === 0}
+								filtered={conversations.filters.filtered}
+								refreshing={conversations.refreshing}
+								suppressAutoSkeleton={conversations.suppressAutoPagingSkeleton}
+							/>
+						{/if}
+					{/if}
 				</div>
 			{/if}
 		</div>

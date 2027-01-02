@@ -4,6 +4,8 @@ import {
 	buildCachedFromReleases,
 	classifyUpdateError,
 	formatUpdateErrorText,
+	RELEASES_PAGE,
+	UPSTREAM_RELEASES_PAGE,
 } from "../../routes/(protected)/(navbar)/settings/(subpage)/app/developer/developer-helpers.ts";
 import {
 	AUTO_RETRY_BACKOFF_MS,
@@ -16,7 +18,9 @@ import {
 	SIX_HOURS_MS,
 } from "./changelog.ts";
 
-function sampleCache(overrides: Partial<CachedUpdateInfo> = {}): CachedUpdateInfo {
+function sampleCache(
+	overrides: Partial<CachedUpdateInfo> = {},
+): CachedUpdateInfo {
 	return {
 		checkedAt: 1_700_000_000_000,
 		currentVersion: "0.1.0-rc.4",
@@ -48,7 +52,9 @@ describe("Task 034.1 Update Center fixes", () => {
 		const upstream = loadCachedUpdateCheck("upstream");
 		expect(upstream?.releaseVersion).toBe("v0.1.0-rc.3");
 		expect(upstream?.releaseSource).toBe("upstream");
-		expect(localStorage.getItem("opengrind.developer.lastUpdateCheck.v1")).toBeNull();
+		expect(
+			localStorage.getItem("opengrind.developer.lastUpdateCheck.v1"),
+		).toBeNull();
 	});
 
 	it("keeps custom-fork and upstream caches strictly isolated", () => {
@@ -67,8 +73,12 @@ describe("Task 034.1 Update Center fixes", () => {
 			"upstream",
 		);
 
-		expect(loadCachedUpdateCheck("custom-fork")?.releaseVersion).toBe("v0.1.0-rc.4");
-		expect(loadCachedUpdateCheck("upstream")?.releaseVersion).toBe("v0.1.0-rc.3");
+		expect(loadCachedUpdateCheck("custom-fork")?.releaseVersion).toBe(
+			"v0.1.0-rc.4",
+		);
+		expect(loadCachedUpdateCheck("upstream")?.releaseVersion).toBe(
+			"v0.1.0-rc.3",
+		);
 	});
 
 	it("classifies distinct HTTP/network/metadata error codes accurately", () => {
@@ -131,11 +141,13 @@ describe("Task 034.1 Update Center fixes", () => {
 					body: "Upstream only",
 					prerelease: false,
 					publishedAt: "2026-12-31T00:00:00Z",
-					htmlUrl: "https://git.opengrind.org/open-grind/open-grind/releases/tag/v9.9.9",
+					htmlUrl:
+						"https://git.opengrind.org/open-grind/open-grind/releases/tag/v9.9.9",
 					apkName: "open-grind-v9.9.9-android-arm64-v8a.apk",
 					apkSizeBytes: 30_000_000,
 					apkIsArm64: true,
-					apkDownloadUrl: "https://git.opengrind.org/open-grind/open-grind/releases/download/v9.9.9/a.apk",
+					apkDownloadUrl:
+						"https://git.opengrind.org/open-grind/open-grind/releases/download/v9.9.9/a.apk",
 					grindrVersion: null,
 					releaseSource: "upstream",
 				},
@@ -222,5 +234,45 @@ describe("Task 034.1 Update Center fixes", () => {
 		expect(
 			formatUpdateErrorText("repository-unavailable", "custom-fork"),
 		).toContain("Custom release repository");
+	});
+
+	it("retires legacy Forgejo custom cache and rejects stale Forgejo release URLs (036)", () => {
+		expect(CUSTOM_CACHE_KEY).toBe(
+			"opengrind.updater.cache.custom.github.v4",
+		);
+		expect(RELEASES_PAGE).toBe(
+			"https://github.com/Coderxgr/open-grind/releases",
+		);
+		expect(UPSTREAM_RELEASES_PAGE).toBe(
+			"https://git.opengrind.org/open-grind/open-grind/releases",
+		);
+
+		localStorage.setItem(
+			"opengrind.updater.cache.custom.v3",
+			JSON.stringify(
+				sampleCache({
+					releaseSource: "custom-fork",
+					releaseVersion: "v0.1.0-rc.4",
+					releaseUrl:
+						"https://git.opengrind.org/Coderx/open-grind/releases/tag/v0.1.0-rc.4",
+				}),
+			),
+		);
+		expect(loadCachedUpdateCheck("custom-fork")).toBeNull();
+		expect(
+			localStorage.getItem("opengrind.updater.cache.custom.v3"),
+		).toBeNull();
+
+		saveCachedUpdateCheck(
+			sampleCache({
+				releaseSource: "custom-fork",
+				releaseVersion: "v0.1.0-rc.4",
+				releaseUrl:
+					"https://git.opengrind.org/Coderx/open-grind/releases/tag/v0.1.0-rc.4",
+			}),
+			"custom-fork",
+		);
+		expect(loadCachedUpdateCheck("custom-fork")).toBeNull();
+		expect(localStorage.getItem(CUSTOM_CACHE_KEY)).toBeNull();
 	});
 });

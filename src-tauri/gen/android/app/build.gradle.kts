@@ -70,6 +70,7 @@ android {
 				keyPassword = keystoreProperties["password"] as String
 				storeFile = file(expandHome(keystoreProperties["storeFile"] as String))
 				storePassword = keystoreProperties["password"] as String
+				enableV3Signing = true
 			}
 		}
 	}

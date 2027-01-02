@@ -10,7 +10,7 @@ use super::error::UpdateError;
 use crate::hex::hex;
 
 const RELEASE_KEY: &str =
-	"RWReleaseOpenGrindurRQcmR+NovOaU5IEU3LM5l6TcXJvOGYw2m4O+";
+	"RWRohhJL8FJ2WDN7JiPJk2J8ZS94G7+oA4djWweUg0+EEiEGcoCRuqB/";
 
 fn reject(reason: &str) -> UpdateError {
 	UpdateError::Signature(reason.to_owned())

@@ -143,7 +143,7 @@ pub async fn updater_download(
 		None => return Err(UpdateError::NothingStaged),
 	};
 
-	let client = client::build()?;
+	let client = client::build_for_component(component)?;
 	let state = app.state::<UpdateState>();
 	let downloads = &state.inner().downloads;
 	let starting = candidate.clone();

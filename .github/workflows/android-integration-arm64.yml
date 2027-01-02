@@ -1,0 +1,105 @@
+# Proposed GitHub Actions Workflow — Android ARM64 Integration Build (BACKEND_C)
+# NOTE: Stored under docs/rpi5-project-migration/037/ pending explicit approval before
+# placing in .github/workflows/. Does NOT publish releases or touch signing secrets.
+
+name: Android ARM64 Integration Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: "Exact approved commit SHA to build"
+        required: true
+        type: string
+      build_profile:
+        description: "Build profile (release-unsigned or dev-signed-integration)"
+        required: true
+        default: "release-unsigned"
+        type: choice
+        options:
+          - release-unsigned
+          - dev-signed-integration
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "4"
+      ANDROID_COMPILE_SDK: "36"
+      ANDROID_BUILD_TOOLS: "35.0.0"
+      ANDROID_NDK_VERSION: "29.0.14206865"
+    steps:
+      - name: Checkout exact approved commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches input
+        run: |
+          ACTUAL="$(git rev-parse HEAD)"
+          [ "$ACTUAL" = "${{ inputs.commit_sha }}" ] || { echo "::error::SHA mismatch"; exit 1; }
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install pinned Rust 1.95.0 toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # master
+        with:
+          toolchain: "1.95.0"
+          targets: aarch64-linux-android
+
+      - name: Install Java 21
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@32234b6d8f5841c549a6b0d8d81398920a2146c3 # v3.2.1
+        with:
+          packages: >-
+            platforms;android-36
+            build-tools;35.0.0
+            ndk;29.0.14206865
+            cmake;3.22.1
+
+      - name: Install JS dependencies and build frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run check:i18n-release
+          bunx vite build
+          bun run check:release-bundle
+
+      - name: Build Android ARM64 APK (unsigned integration artifact)
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          export CMAKE_GENERATOR="Ninja"
+          bunx tauri android build --apk --target aarch64 --config '{"build":{"beforeBuildCommand":""}}'
+
+      - name: Compute SHA-256 checksum
+        run: |
+          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name 'app-universal-release*.apk' | head -n 1)"
+          sha256sum "$APK" > "$APK.sha256"
+          cat "$APK.sha256"
+
+      - name: Upload integration artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-grind-android-arm64-${{ inputs.commit_sha }}
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/**/app-universal-release*.apk
+            src-tauri/gen/android/app/build/outputs/apk/**/app-universal-release*.apk.sha256
+          if-no-files-found: error
+          retention-days: 14

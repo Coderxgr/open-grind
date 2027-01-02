@@ -10,8 +10,15 @@ pub enum Target {
 	Package(&'static str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+	GitHub,
+	Forgejo,
+}
+
 pub struct Component {
 	pub key: &'static str,
+	pub provider: Provider,
 	pub index_path: &'static str,
 	pub asset_stem: &'static str,
 	pub asset_suffix: fn() -> Option<String>,
@@ -41,7 +48,8 @@ impl Component {
 
 pub static APP: Component = Component {
 	key: APP_KEY,
-	index_path: "api/v1/repos/Coderx/open-grind/releases?limit=3&draft=false",
+	provider: Provider::GitHub,
+	index_path: "repos/Coderxgr/open-grind/releases?per_page=30",
 	asset_stem: "open-grind",
 	asset_suffix: install::release_asset_suffix,
 	target: Target::ThisApp,
@@ -49,6 +57,7 @@ pub static APP: Component = Component {
 
 pub static GOOGLE_OAUTH: Component = Component {
 	key: "google-oauth",
+	provider: Provider::Forgejo,
 	index_path:
 		"api/v1/repos/open-grind/google-oauth-app/releases?limit=3&draft=false",
 	asset_stem: "open-grind-google-oauth",
@@ -58,6 +67,7 @@ pub static GOOGLE_OAUTH: Component = Component {
 
 pub static RECAPTCHA: Component = Component {
 	key: "recaptcha",
+	provider: Provider::Forgejo,
 	index_path:
 		"api/v1/repos/open-grind/recaptcha-helper/releases?limit=3&draft=false",
 	asset_stem: "open-grind-recaptcha-helper",
@@ -67,6 +77,7 @@ pub static RECAPTCHA: Component = Component {
 
 pub static FCM: Component = Component {
 	key: "fcm",
+	provider: Provider::Forgejo,
 	index_path:
 		"api/v1/repos/open-grind/fcm-service/releases?limit=3&draft=false",
 	asset_stem: "open-grind-fcm-service",
